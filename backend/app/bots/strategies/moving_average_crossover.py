@@ -1,6 +1,6 @@
 import asyncio
 import pandas as pandas  # convert OHLCV data (Open, High, Low, Close, Volume) into a pandas DataFrame
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
 
 from pydantic import BaseModel, PrivateAttr
@@ -87,6 +87,12 @@ class MovingAverageCrossoverStrategy(BaseModel):
     _entry_candle_time: Optional[object] = PrivateAttr(default=None)
     # Plus haut prix atteint depuis l'achat, référence du stop suiveur
     _highest_price: float = PrivateAttr(default=0.0)
+    # Dernière bougie close déjà analysée (timestamp en ms) : en live le bot tourne plusieurs fois par bougie,
+    # un croisement ne doit être traité qu'une fois, comme dans le backtest
+    _last_candle_time: Optional[int] = PrivateAttr(default=None)
+    # Bougie pendant laquelle un stop / take profit a fermé la position (timestamp en ms) : pas de nouvel
+    # achat sur cette bougie une fois close (dans le backtest, une bougie ne peut pas faire vente + achat)
+    _exit_candle_time: Optional[int] = PrivateAttr(default=None)
 
     # async def get_historical_data(self, exchange: CoinbaseAdapter, limit: int = 250) -> pandas.DataFrame:
     #     """
@@ -189,6 +195,49 @@ class MovingAverageCrossoverStrategy(BaseModel):
         # Le stop ne fait que monter : jamais en dessous du stop loss initial ni du stop précédent
         self._stop_loss = max(self._stop_loss, self._highest_price * (1 - self.trailing_stop_pct))
 
+    @staticmethod
+    def _to_ms(timestamp) -> Optional[int]:
+        """Timestamp d'une bougie en ms : int en backtest (CSV), pandas.Timestamp (UTC) en live."""
+        if timestamp is None:
+            return None
+        if isinstance(timestamp, (pandas.Timestamp, datetime)):
+            return pandas.Timestamp(timestamp).value // 1_000_000
+        return int(timestamp)
+
+    @staticmethod
+    def _now_ms() -> int:
+        return int(datetime.now(timezone.utc).timestamp() * 1000)
+
+    def _split_forming_candle(self, history_df: pandas.DataFrame) -> Tuple[pandas.DataFrame, Optional[pandas.Series]]:
+        """
+        Sépare la bougie en cours de formation des bougies closes.
+        En live, l'exchange renvoie aussi la bougie en cours : ses moyennes mobiles changent jusqu'à sa clôture,
+        un croisement peut y apparaître puis disparaître. Les signaux ne sont calculés que sur les bougies closes,
+        la bougie en cours ne sert qu'aux stops / take profit. En backtest, toutes les bougies sont closes.
+        """
+        if history_df.empty or 'timestamp' not in history_df.columns:
+            return history_df, None
+        candle_end_ms = self._to_ms(history_df['timestamp'].iloc[-1]) + pandas.Timedelta(self.timeframe) // pandas.Timedelta(milliseconds=1)
+        if candle_end_ms > self._now_ms():
+            return history_df.iloc[:-1].reset_index(drop=True), history_df.iloc[-1]
+        return history_df, None
+
+    def _check_exits(self, row) -> Optional[Dict]:
+        """Ferme la position si la bougie touche le stop loss / stop suiveur ou le take profit."""
+        # If both were touched in the same candle we can't know which came first: assume the stop loss (worst case).
+        stop_loss_price = self._stop_loss_exit_price(row)
+        if stop_loss_price is not None:
+            # Stop au-dessus du stop initial = il a été remonté par le stop suiveur
+            initial_stop = self._entry_price * (1 - self.stop_loss_pct)
+            reason = "trailing-stop" if self._stop_loss > initial_stop else "stop-loss"
+            return self._close_position(
+                stop_loss_price, reason, f" | sl={self._stop_loss:.2f} | highest={self._highest_price:.2f}"
+            )
+        take_profit_price = self._take_profit_exit_price(row)
+        if take_profit_price is not None:
+            return self._close_position(take_profit_price, "take-profit", f" | tp={self._take_profit:.2f}")
+        return None
+
     def get_state(self) -> Dict:
         """
         État de la position, en JSON, pour le sauvegarder en base et le recharger après un redémarrage.
@@ -206,6 +255,8 @@ class MovingAverageCrossoverStrategy(BaseModel):
             "highest_price": float(self._highest_price),
             "entry_candle_time": entry_candle_time,
             "last_signal": self._last_signal,
+            "last_candle_time": self._last_candle_time,
+            "exit_candle_time": self._exit_candle_time,
         }
 
     def load_state(self, state: Optional[Dict]):
@@ -218,6 +269,8 @@ class MovingAverageCrossoverStrategy(BaseModel):
         self._take_profit = state.get("take_profit")
         self._highest_price = state.get("highest_price", 0.0)
         self._last_signal = state.get("last_signal")
+        self._last_candle_time = state.get("last_candle_time")
+        self._exit_candle_time = state.get("exit_candle_time")
         entry_candle_time = state.get("entry_candle_time")
         # En live les bougies ont des timestamps pandas : on les reconvertit pour pouvoir les comparer
         if isinstance(entry_candle_time, str):
@@ -257,13 +310,44 @@ class MovingAverageCrossoverStrategy(BaseModel):
         """
         # ~5× the long window lets the indicators settle; the trend MA needs at least trend_window candles.
         # Coinbase returns at most 300 candles per request: long_window=50 + trend_window=200 fits.
-        limit = max(self.long_window * 5, self.trend_window + self.long_window)
+        # +1 : en live, la dernière bougie renvoyée est celle en cours, mise de côté pour les signaux
+        limit = max(self.long_window * 5, self.trend_window + self.long_window) + 1
         history_df = await market_data.get_history(self.symbol, self.timeframe, limit=limit)
         if history_df.empty:
             return None
 
+        closed_df, forming_row = self._split_forming_candle(history_df)
+        self._last_check_time = datetime.now()
+
+        # 1. Nouvelle bougie close : croisements, achats, stops, stop suiveur (une fois par bougie, comme en backtest)
+        signal = self._on_closed_candle(closed_df, capital)
+
+        # 2. Bougie en cours (live seulement) : stops / take profit vérifiés à chaque passage, sans attendre la clôture
+        if signal is None and self._is_position_open and forming_row is not None:
+            signal = self._check_exits(forming_row)
+            if signal:
+                self._exit_candle_time = self._to_ms(forming_row['timestamp'])
+
+        return self._build_order(signal) if signal else None
+
+    def _on_closed_candle(self, closed_df: pandas.DataFrame, capital: float) -> Optional[Dict]:
+        """
+        Analyse la dernière bougie close et renvoie le signal BUY / SELL, ou None.
+        Une bougie déjà analysée est ignorée : en live le bot passe plusieurs fois par bougie.
+        """
+        if closed_df.empty:
+            return None
+        last_candle_time = self._to_ms(closed_df['timestamp'].iloc[-1]) if 'timestamp' in closed_df.columns else None
+        if last_candle_time is not None:
+            if last_candle_time == self._last_candle_time:
+                return None
+            self._last_candle_time = last_candle_time
+            if last_candle_time == self._exit_candle_time:
+                # La position a été fermée par un stop pendant cette bougie : comme en backtest, pas d'autre signal
+                return None
+
         # Calculate indicators
-        df = self.calculate_indicators(history_df)
+        df = self.calculate_indicators(closed_df)
 
         # Drop warmup rows where the long MA is not yet computable (NaN)
         df = df.iloc[self.warmup_window:] # supprime les premières lignes où long_ma (ou trend_ma) est NaN sinon la prochaine ligne ne passe pas
@@ -278,24 +362,11 @@ class MovingAverageCrossoverStrategy(BaseModel):
         short_ma = last_row['short_ma']
         long_ma = last_row['long_ma']
 
-        self._last_check_time = datetime.now()
-        signal = None
+        # Priority: check SL/TP before crossover signals (a candle with an exit gives no other signal).
+        signal = self._check_exits(last_row) if self._is_position_open else None
 
-        # Priority: check SL/TP before crossover signals.
-        # If both were touched in the same candle we can't know which came first: assume the stop loss (worst case).
-        stop_loss_price = self._stop_loss_exit_price(last_row) if self._is_position_open else None
-        take_profit_price = self._take_profit_exit_price(last_row) if self._is_position_open else None
-
-        if stop_loss_price is not None:
-            # Stop au-dessus du stop initial = il a été remonté par le stop suiveur
-            initial_stop = self._entry_price * (1 - self.stop_loss_pct)
-            reason = "trailing-stop" if self._stop_loss > initial_stop else "stop-loss"
-            signal = self._close_position(
-                stop_loss_price, reason, f" | sl={self._stop_loss:.2f} | highest={self._highest_price:.2f}"
-            )
-
-        elif take_profit_price is not None:
-            signal = self._close_position(take_profit_price, "take-profit", f" | tp={self._take_profit:.2f}")
+        if signal:
+            pass  # sortie par stop / take profit, déjà traitée
 
         # Buy signal: short MA just crossed above long MA (Upward crossing, from -1 to 1),
         # ou, avec buy_while_trend, n'importe quelle bougie où la courte est au-dessus de la longue sans position ouverte
@@ -361,22 +432,21 @@ class MovingAverageCrossoverStrategy(BaseModel):
         if self._is_position_open and self.trailing_stop_pct:
             self._update_trailing_stop(last_row)
 
-        # Create an order if a signal was generated
-        if signal:
-            order = Order(
-                bot_id="",
-                symbol=signal["symbol"],
-                side=signal["type"],
-                amount=signal["amount"],
-                price=signal["price"],
-                created_at=datetime.now()
-            )
+        return signal
 
-            # If it's a buy, add stop loss and take profit
-            if signal["type"] == "BUY":
-                order.stop_loss = signal.get("stop_loss")
-                order.take_profit = signal.get("take_profit")
-
-            return order
-
-        return None
+    @staticmethod
+    def _build_order(signal: Dict) -> Order:
+        """Ordre à exécuter pour un signal BUY / SELL."""
+        order = Order(
+            bot_id="",
+            symbol=signal["symbol"],
+            side=signal["type"],
+            amount=signal["amount"],
+            price=signal["price"],
+            created_at=datetime.now()
+        )
+        # If it's a buy, add stop loss and take profit
+        if signal["type"] == "BUY":
+            order.stop_loss = signal.get("stop_loss")
+            order.take_profit = signal.get("take_profit")
+        return order

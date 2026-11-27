@@ -247,3 +247,77 @@ def test_load_state_none_means_no_position():
     restarted.load_state(None)
 
     assert restarted.get_state()["is_position_open"] is False
+
+
+# --- Live : la dernière bougie renvoyée par l'exchange est encore en cours -------------------------
+# Bougies horaires à partir du 1er janvier 2026, "maintenant" est fixé au milieu d'une bougie.
+
+LIVE_START = pd.Timestamp("2026-01-01")
+
+
+def live_exchange(candles: pd.DataFrame, monkeypatch, forming_index: int) -> HistoricalExchange:
+    """
+    Historique vu en live pendant la bougie forming_index (encore en cours) : les bougies jusqu'à elle comprise,
+    avec des timestamps pandas horaires comme le CoinbaseAdapter, et l'heure actuelle au milieu de cette bougie.
+    """
+    candles = candles.iloc[:forming_index + 1].copy()
+    candles["timestamp"] = pd.date_range(LIVE_START, periods=len(candles), freq="h")
+    now = LIVE_START + pd.Timedelta(hours=forming_index, minutes=30)
+    monkeypatch.setattr(MovingAverageCrossoverStrategy, "_now_ms", staticmethod(lambda: now.value // 1_000_000))
+    exchange = HistoricalExchange(candles)
+    exchange.cursor = len(candles)
+    return exchange
+
+
+@pytest.mark.asyncio
+async def test_live_crossover_on_forming_candle_is_ignored(monkeypatch):
+    # Le croisement n'existe que sur la bougie en cours (index 7) : il peut encore disparaître avant la clôture
+    exchange = live_exchange(make_candles(CLOSES_WITH_UPWARD_CROSS), monkeypatch, forming_index=7)
+
+    assert await strategy().generate_signals(exchange) is None
+
+
+@pytest.mark.asyncio
+async def test_live_crossover_on_closed_candle_buys_once(monkeypatch):
+    # Bougie 7 close avec le croisement, bougie 8 en cours : achat à 100, puis rien aux passages suivants
+    exchange = live_exchange(make_candles(CLOSES_WITH_UPWARD_CROSS + [100]), monkeypatch, forming_index=8)
+    live_strategy = strategy()
+
+    order = await live_strategy.generate_signals(exchange)
+    assert order.side == "BUY"
+    assert order.price == ENTRY_PRICE
+    assert await live_strategy.generate_signals(exchange) is None
+
+
+@pytest.mark.asyncio
+async def test_live_stop_loss_on_forming_candle_then_no_rebuy_on_that_candle(monkeypatch):
+    # Même scénario que test_buy_while_trend_rebuys_after_stop_loss, vu en live :
+    # bougie 8 en cours touche le stop à 98 -> vente sans attendre sa clôture,
+    # bougie 8 close -> pas de rachat (comme en backtest), bougie 9 close -> rachat à 102
+    candles = make_candles(CLOSES_WITH_UPWARD_CROSS + [101, 102, 102], {8: {"low": 97}})
+    live_strategy = strategy(buy_while_trend=True)
+
+    buy = await live_strategy.generate_signals(live_exchange(candles, monkeypatch, forming_index=8))
+    sell = await live_strategy.generate_signals(live_exchange(candles, monkeypatch, forming_index=8))
+    after_stop_candle = await live_strategy.generate_signals(live_exchange(candles, monkeypatch, forming_index=9))
+    rebuy = await live_strategy.generate_signals(live_exchange(candles, monkeypatch, forming_index=10))
+
+    assert buy.side == "BUY"
+    assert sell.side == "SELL"
+    assert sell.price == pytest.approx(98)
+    assert after_stop_candle is None
+    assert rebuy.side == "BUY"
+    assert rebuy.price == 102
+
+
+@pytest.mark.asyncio
+async def test_live_processed_candle_survives_restart(monkeypatch):
+    # Après un redémarrage, la bougie du croisement déjà traitée ne doit pas déclencher un second achat
+    candles = make_candles(CLOSES_WITH_UPWARD_CROSS + [100])
+    before_restart = strategy()
+    await before_restart.generate_signals(live_exchange(candles, monkeypatch, forming_index=8))
+    before_restart.load_state({**before_restart.get_state(), "is_position_open": False})  # ex. achat vendu à la main
+
+    restarted = reload_through_json(before_restart)
+
+    assert await restarted.generate_signals(live_exchange(candles, monkeypatch, forming_index=8)) is None

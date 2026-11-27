@@ -23,8 +23,12 @@ from tests.backtests.validation import (
     buy_and_hold_curve,
     candle_dates,
     equity_curve,
+    fixed_config_results,
+    print_fixed_configs,
     print_walk_forward,
+    save_report,
     walk_forward,
+    walk_forward_report,
     yearly_folds,
 )
 
@@ -86,5 +90,17 @@ async def test_moving_avg_walk_forward():
 
     results = walk_forward(runs, holds, ready, yearly_folds(TEST_YEARS), reference=REFERENCE)
     print_walk_forward(results, REFERENCE, FEE_RATE)
+    fixed_rows = fixed_config_results(runs, results)
+    print_fixed_configs(fixed_rows, results)
+
+    report = walk_forward_report(
+        title="Croisement de moyennes mobiles — walk-forward",
+        description=(
+            "Stratégie actuelle des bots (MovingAverageCrossoverStrategy), bougies journalières. Config choisie chaque "
+            f"année sur les 2 années précédentes parmi {len(CONFIGS)} configs, testée sur l'année suivante."
+        ),
+        results=results, fixed_rows=fixed_rows, reference=REFERENCE, fee_rate=FEE_RATE,
+    )
+    print(f"\n  Rapport JSON : {save_report(report, 'coinbase', 'moving_avg_walk_forward')}")
 
     assert results, "No fold could be evaluated: download more history"

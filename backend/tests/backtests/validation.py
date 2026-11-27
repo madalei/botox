@@ -11,7 +11,9 @@ ouverte à la date de début d'une fenêtre est donc conservée, comme en live),
 Portefeuille : capital réparti à parts égales entre les actifs au début de chaque fenêtre, sans rééquilibrage
 pendant la fenêtre. Les frais d'un changement de config entre deux fenêtres ne sont pas comptés.
 """
+import json
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Callable
 
 import numpy as np
@@ -251,3 +253,135 @@ def print_walk_forward(results: list[FoldResult], reference: str, fee_rate: floa
                 hold *= 1 + r.per_asset_hold_pct[asset] / 100
         first = next(r.fold.test_start for r in results if asset in r.assets)
         print(f"  {asset:<10} depuis {first:%Y}  {(chosen - 1) * 100:>+8.1f}% / {(hold - 1) * 100:>+8.1f}%")
+
+
+# --- Configs fixes et rapport JSON (affiché par le frontend, page Analyses) -------------------------
+
+REPORTS_DIR = Path(__file__).parent / "reports"
+
+
+def fixed_config_results(runs: dict[str, dict[str, BacktestRun]], results: list[FoldResult]) -> list[dict]:
+    """
+    Résultat de chaque config gardée fixe sur toutes les fenêtres de test (mêmes actifs que le walk-forward).
+    Si la plupart des configs font mieux que le buy & hold, l'idée est robuste ; si seules quelques-unes y
+    arrivent, c'est probablement de la chance.
+    """
+    rows = []
+    for config in runs:
+        curve = chain([
+            portfolio_window({a: runs[config][a].curve for a in r.assets}, r.assets, r.fold.test_start, r.fold.test_end)
+            for r in results
+        ])
+        rows.append({
+            "config": config,
+            "total_pct": total_return_pct(curve),
+            "annual_pct": annualized_return_pct(curve),
+            "max_drawdown_pct": max_drawdown_pct(curve),
+        })
+    return sorted(rows, key=lambda row: -row["total_pct"])
+
+
+def print_fixed_configs(rows: list[dict], results: list[FoldResult]):
+    hold = chain([r.hold_curve for r in results])
+    hold_total, hold_drawdown = total_return_pct(hold), max_drawdown_pct(hold)
+    print(f"\n  Chaque config gardée fixe sur les mêmes fenêtres de test :")
+    print(f"  {'Config':<32} {'Total':>9} {'Par an':>8} {'Pire baisse':>12}")
+    for row in rows:
+        print(f"  {row['config']:<32} {row['total_pct']:>+8.1f}% {row['annual_pct']:>+7.1f}% {row['max_drawdown_pct']:>+11.1f}%")
+    better_return = sum(row["total_pct"] > hold_total for row in rows)
+    better_drawdown = sum(row["max_drawdown_pct"] > hold_drawdown for row in rows)
+    print(f"  Buy & hold : {hold_total:+.1f}%, pire baisse {hold_drawdown:+.1f}%")
+    print(f"  {better_return}/{len(rows)} configs battent le buy & hold en rendement, {better_drawdown}/{len(rows)} en pire baisse")
+
+
+def _weekly(curve: pd.Series) -> pd.Series:
+    """Une valeur par semaine (et la dernière) : assez pour un graphique, sans alourdir le JSON."""
+    return pd.concat([curve.resample("W").last(), curve.iloc[-1:]]).loc[lambda s: ~s.index.duplicated(keep="last")]
+
+
+def walk_forward_report(
+    title: str,
+    description: str,
+    results: list[FoldResult],
+    fixed_rows: list[dict],
+    reference: str,
+    fee_rate: float,
+) -> dict:
+    """Contenu du rapport JSON lu par GET /reports/{id}."""
+    curves = {
+        "Sélection walk-forward": chain([r.test_curve for r in results]),
+        f"Référence : {reference}": chain([r.reference_curve for r in results]),
+        "Buy & hold": chain([r.hold_curve for r in results]),
+    }
+    weekly = {label: _weekly(curve) for label, curve in curves.items()}
+    dates = weekly["Buy & hold"].index
+
+    def drawdown(curve: pd.Series) -> pd.Series:
+        return (curve / curve.cummax() - 1) * 100
+
+    assets = sorted({a for r in results for a in r.assets})
+    per_asset = []
+    for asset in assets:
+        chosen = hold = 1.0
+        for r in results:
+            if asset in r.per_asset_test_pct:
+                chosen *= 1 + r.per_asset_test_pct[asset] / 100
+                hold *= 1 + r.per_asset_hold_pct[asset] / 100
+        per_asset.append({
+            "asset": asset,
+            "since": f"{next(r.fold.test_start for r in results if asset in r.assets):%Y}",
+            "chosen_pct": (chosen - 1) * 100,
+            "hold_pct": (hold - 1) * 100,
+        })
+
+    return {
+        "kind": "walk_forward",
+        "title": title,
+        "description": description,
+        "created_at": pd.Timestamp.now().isoformat(timespec="seconds"),
+        "fee_rate": fee_rate,
+        "reference": reference,
+        "assets": assets,
+        "period": f"{results[0].fold.test_start:%Y-%m} → {results[-1].test_curve.index[-1]:%Y-%m}",
+        "summary": [
+            {
+                "label": label,
+                "total_pct": total_return_pct(curve),
+                "annual_pct": annualized_return_pct(curve),
+                "max_drawdown_pct": max_drawdown_pct(curve),
+            }
+            for label, curve in curves.items()
+        ],
+        "trades": sum(r.trades for r in results),
+        "folds": [
+            {
+                "label": r.fold.label,
+                "assets": r.assets,
+                "chosen": r.chosen,
+                "chosen_pct": total_return_pct(r.test_curve),
+                "reference_pct": total_return_pct(r.reference_curve),
+                "hold_pct": total_return_pct(r.hold_curve),
+                "trades": r.trades,
+                "best_in_test": r.best_in_test,
+            }
+            for r in results
+        ],
+        "per_asset": per_asset,
+        "fixed_configs": fixed_rows,
+        "curves": {
+            "dates": [f"{d:%Y-%m-%d}" for d in dates],
+            "equity": {label: [round(float(v), 4) for v in s.reindex(dates).ffill()] for label, s in weekly.items()},
+            "drawdown": {
+                label: [round(float(v), 2) for v in drawdown(curves[label]).pipe(_weekly).reindex(dates).ffill()]
+                for label in curves
+            },
+        },
+    }
+
+
+def save_report(report: dict, exchange: str, name: str) -> Path:
+    """Écrit le rapport dans reports/<exchange>/<name>_<date>_<heure>.json (gitignored), à côté des .txt."""
+    path = REPORTS_DIR / exchange / f"{name}_{pd.Timestamp.now():%Y-%m-%d_%H%M%S}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(report, ensure_ascii=False, indent=1))
+    return path

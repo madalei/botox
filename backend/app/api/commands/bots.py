@@ -19,16 +19,21 @@ router = APIRouter()
 def bot_repository_singleton(db: Session = Depends(get_db)) -> BotRepository:
     return BotRepository(db)
 
+# Valeurs par défaut = croisement 50/200 en bougies journalières, sortie au croisement baissier, stop de secours à 20 %
+# et pas de take profit. Meilleure config du sweep Coinbase 2022-01 → 2026-09 (+90 % net de frais 0,60 %,
+# baisse max -35 %, contre +81 % / -64 % en buy & hold), mais sur 5 trades seulement.
+# L'ancien défaut (1h 20/50, SL 2 % / TP 4 %) perdait ~100 % du capital investi sur la même période.
+# Voir tests/backtests/coinbase/test_moving_avg_params_sweep.py
 class StrategyParams(BaseModel):
     symbol: str = Field(default="BTC/EUR", description="Trading pair symbol")
-    designation: str = Field(default="default", description="Param configurations style (default, aggressive, wide,..)")
-    timeframe: str = Field(default="1h", description="Candlestick timeframe")
-    short_window: int = Field(default=20, ge=1, description="Short moving average window")
-    long_window: int = Field(default=50, ge=1, description="Long moving average window")
+    designation: str = Field(default="1d 50/200", description="Param configurations style (default, aggressive, wide,..)")
+    timeframe: str = Field(default="1d", description="Candlestick timeframe")
+    short_window: int = Field(default=50, ge=1, description="Short moving average window")
+    long_window: int = Field(default=200, ge=1, description="Long moving average window")
     check_interval: int = Field(default=900, description="Interval in seconds between strategy ticks")
     risk_per_trade: float = Field(default=0.01, gt=0, le=1, description="Part du solde disponible investie à chaque achat (0–1), ex. 0.02 = 2 %")
-    stop_loss_pct: float = Field(default=0.02, gt=0, le=1, description="Stop loss percentage (0–1)")
-    take_profit_pct: float = Field(default=0.04, ge=0, le=1, description="Take profit percentage (0–1), 0 = no take profit")
+    stop_loss_pct: float = Field(default=0.20, gt=0, le=1, description="Stop loss percentage (0–1)")
+    take_profit_pct: float = Field(default=0.0, ge=0, le=1, description="Take profit percentage (0–1), 0 = no take profit")
     trailing_stop_pct: float = Field(default=0.0, ge=0, lt=1, description="Trailing stop below the highest price since entry (0–1), 0 = disabled")
     trend_window: int = Field(default=0, ge=0, description="Only buy above the moving average of this many candles (0 = no trend filter)")
     buy_while_trend: bool = Field(default=False, description="Buy on any candle where short MA > long MA, not only on the crossover")

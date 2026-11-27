@@ -3,7 +3,7 @@ from os import system
 from fastapi import APIRouter
 from . import commands, queries
 from app.api.queries import binance, coinbase
-from app.api.queries import bots, orders
+from app.api.queries import bots, orders, reports
 from app.api.commands import bots
 from app.config import applicationSettings
 
@@ -21,3 +21,4 @@ else:
 #router.include_router(adapters.router, prefix="/system", tags=["system"])
 
 router.include_router(queries.orders.router, tags=["queries"])
+router.include_router(queries.reports.router, tags=["queries"])

@@ -68,6 +68,7 @@ PostgreSQL with SQLAlchemy ORM (no Alembic migrations yet — `app/infrastructur
 - Coinbase candles are downloaded into `tests/backtests/coinbase/data/` with `python scripts/download_coinbase_candles.py --symbol BTC/EUR --timeframe 1h --start 2022-01 --end 2026-09` (no 4h on Coinbase, use 6h) (public endpoint, no API key). They have a header row, unlike the Binance ones (from `data.binance.vision`).
 - `tests/backtests/conftest.py` saves what each backtest prints into `tests/backtests/reports/<exchange>/<test name>_<date>_<time>.txt` (gitignored).
 - The parameter sweeps (`tests/backtests/coinbase/test_*_params_sweep.py`, built on `coinbase/sweep.py`; Binance has older ones) are slow and excluded in `pytest.ini`; run them with `-o addopts=""`.
+- Walk-forward (out-of-sample) validation: `tests/backtests/validation.py` (equity curves, max drawdown, `walk_forward()`: config chosen on the 2 previous years, measured on the next one, several assets in equal shares, vs a fixed reference and buy & hold), unit-tested in `tests/backtests/test_validation.py`. `tests/backtests/coinbase/test_moving_avg_walk_forward.py` runs it on BTC/ETH/SOL-EUR 1d candles (download from 2019-01); slow, excluded in `pytest.ini` like the sweeps.
 - `@pytest.mark.asyncio` is required for async test functions.
 
 ### Environment

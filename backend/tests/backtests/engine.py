@@ -2,6 +2,7 @@
 Exchange-agnostic backtest engine: replay candles through a strategy and compute P&L.
 Exchange-specific parts (CSV format, data folder, fee rate) live in binance/ and coinbase/.
 """
+from dataclasses import dataclass
 from datetime import datetime
 
 import pandas as pd
@@ -38,6 +39,37 @@ async def run_backtest(candles: pd.DataFrame, strategy, capital: float = 1000.0)
         ))
 
     return orders
+
+
+@dataclass(frozen=True)
+class Trade:
+    """Un aller-retour : indices des bougies d'achat et de vente dans le DataFrame rejoué, et prix."""
+    entry_index: int
+    entry_price: float
+    exit_index: int
+    exit_price: float
+
+
+async def run_backtest_trades(candles: pd.DataFrame, strategy) -> list[Trade]:
+    """
+    Comme run_backtest, mais renvoie les trades avec l'indice de leurs bougies, pour tracer la courbe de capital.
+    Une position encore ouverte à la fin est fermée à la clôture de la dernière bougie.
+    """
+    exchange = HistoricalExchange(candles)
+    trades, entry = [], None
+    while exchange.tick():
+        order = await strategy.generate_signals(exchange)
+        if order is None:
+            continue
+        index = exchange.cursor - 1
+        if order.side == "BUY":
+            entry = (index, float(order.price))
+        elif entry is not None:
+            trades.append(Trade(entry[0], entry[1], index, float(order.price)))
+            entry = None
+    if entry is not None:
+        trades.append(Trade(entry[0], entry[1], len(candles) - 1, float(candles.iloc[-1]["close"])))
+    return trades
 
 
 def compute_pnl(orders, fee_rate: float):

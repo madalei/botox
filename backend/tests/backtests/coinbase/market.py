@@ -31,3 +31,13 @@ def load_year(symbol: str, timeframe: str, year: int) -> tuple[pd.DataFrame, lis
     if not frames:
         return pd.DataFrame(), []
     return pd.concat(frames, ignore_index=True), loaded_months
+
+
+def load_period(symbol: str, timeframe: str, first_year: int, last_year: int) -> pd.DataFrame:
+    """Toutes les bougies disponibles de first_year à last_year inclus, triées, sans doublon."""
+    frames = [load_year(symbol, timeframe, year)[0] for year in range(first_year, last_year + 1)]
+    frames = [frame for frame in frames if not frame.empty]
+    if not frames:
+        return pd.DataFrame()
+    candles = pd.concat(frames, ignore_index=True)
+    return candles.drop_duplicates("timestamp").sort_values("timestamp").reset_index(drop=True)

@@ -49,6 +49,10 @@ Frontend should run at `http://localhost:5173/` and calls the backend at `http:/
 To target another backend (e.g. Docker on port 8001), create `frontend/.env.local` with `VITE_API_URL=http://localhost:8001`.
 The backend only accepts browser calls from origins listed in `CORS_ORIGINS` (default `http://localhost:5173`).
 
+The **Analyses** tab (`/#reports`) shows the backtest reports of `backend/tests/backtests/reports/` (walk-forward
+validations with charts, and the text output of every backtest), served by `GET /reports`. Backtests run locally, so
+the tab is empty on the server unless reports are copied there (folder set by `REPORTS_DIR`).
+
 Add a shadcn/ui component: ``npx shadcn@latest add <component>`` (e.g. `dialog`, `select`)
 
 

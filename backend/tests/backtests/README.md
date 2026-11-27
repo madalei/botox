@@ -6,7 +6,9 @@ Backtests replay historical candles through a strategy (via `HistoricalExchange`
 
 ```
 backtests/
-├── engine.py      # shared: run_backtest(), compute_pnl(orders, fee_rate), assert_alternating_sides()
+├── engine.py      # shared: run_backtest(), run_backtest_trades(), compute_pnl(orders, fee_rate), assert_alternating_sides()
+├── validation.py  # shared: equity curves, max drawdown, walk-forward (out-of-sample) validation
+├── test_validation.py  # fast unit tests of validation.py
 ├── conftest.py    # saves each test's printed output into reports/
 ├── reports/       # <exchange>/<test name>_<date>_<time>.txt (gitignored)
 ├── coinbase/      # exchange used by the bots
@@ -14,7 +16,8 @@ backtests/
 │   ├── data/      # BTC-EUR-1h-2024-01.csv ... (downloaded, see below)
 │   ├── sweep.py   # shared runner + ranked tables for the parameter sweeps
 │   ├── test_backtest_*.py
-│   └── test_*_params_sweep.py   # parameter sweeps, excluded from a plain `pytest` (slow)
+│   ├── test_*_params_sweep.py   # parameter sweeps, excluded from a plain `pytest` (slow)
+│   └── test_*_walk_forward.py   # out-of-sample validation, excluded from a plain `pytest` (slow)
 └── binance/       # not used for now (not MiCA compliant)
     ├── market.py  # FEE_RATE (0.10%), load_candles(), load_year() for Binance klines CSVs
     ├── data/      # BTCUSDT-1h-2024-01.csv ... (from data.binance.vision)
@@ -54,3 +57,23 @@ pytest tests/backtests/coinbase/test_rsi_params_sweep.py -s -o addopts=""
 ```
 
 To try other settings, edit `STRATEGY_CONFIGS` / `RSI_CONFIGS` in those files (names must be unique).
+
+## Walk-forward (out-of-sample) validation
+
+A sweep picks the best parameters on the same data it measures them on: its winner may just be lucky.
+The walk-forward test avoids that: for each test year (2021 → 2026), the config is chosen only on the 2 previous
+years (score: annualized return / max drawdown), then measured on the test year it has never seen. The test years
+chained together give the performance you would have had by choosing the parameters as time goes by.
+
+It runs on several assets at once (BTC, ETH, SOL in EUR, equal shares), to get more trades than on BTC alone,
+and compares the chosen config with a fixed reference (the `POST /bots` default) and with buy & hold.
+
+```bash
+for s in BTC/EUR ETH/EUR SOL/EUR; do
+    python scripts/download_coinbase_candles.py --symbol $s --timeframe 1d --start 2019-01 --end 2026-10
+done
+pytest tests/backtests/coinbase/test_moving_avg_walk_forward.py -s -o addopts=""
+```
+
+To validate another strategy, build a `runs[config][asset]` dict of `BacktestRun` (equity curve + entry dates) and
+call `walk_forward()` / `print_walk_forward()` from `validation.py`, as `test_moving_avg_walk_forward.py` does.

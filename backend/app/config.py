@@ -27,6 +27,12 @@ class Settings(BaseSettings):
         if origin.strip()
     ]
 
+    # Rapports des backtests (tests/backtests/reports/<exchange>/*.json | *.txt), affichés par le frontend (page Analyses).
+    # Les backtests tournent en local : sur le serveur, ce dossier n'existe pas tant qu'on n'y copie pas les rapports.
+    reports_dir: str = os.getenv(
+        "REPORTS_DIR", os.path.join(os.path.dirname(os.path.dirname(__file__)), "tests", "backtests", "reports")
+    )
+
     @property
     def coinbase_keys(self) -> APIKeyPair:
         """

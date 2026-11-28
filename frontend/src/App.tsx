@@ -25,7 +25,7 @@ function App() {
     <div className="min-h-screen bg-muted/40">
       <header className="border-b bg-background">
         <div className="mx-auto flex max-w-6xl items-center gap-8 px-6 py-4">
-          <h1 className="text-xl font-semibold">Botox · Backoffice</h1>
+          <h1 className="text-xl font-semibold">Botox · Backof</h1>
           <nav className="flex gap-1" aria-label="Sections">
             {TABS.map(({ id, label }) => (
               <button

@@ -11,4 +11,5 @@ export type Order = {
   take_profit: number | null
   created_at: string
   executed_at: string | null
+  paper: boolean | null // true : simulé (paper trading), null : ordre d'avant la colonne
 }

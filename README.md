@@ -47,11 +47,19 @@ The backoffice is a React + TypeScript app built with Vite, styled with Tailwind
 
 Frontend should run at `http://localhost:5173/` and calls the backend at `http://localhost:8000` by default.
 To target another backend (e.g. Docker on port 8001), create `frontend/.env.local` with `VITE_API_URL=http://localhost:8001`.
+To also reach the production API from the **Local / Serveur** switch of the header, add
+`VITE_SERVER_API_URL=https://<server ip>/botox` to `frontend/.env.local` (not committed). The server must run the latest
+backend: on an older one the interface blocks bot launches (it would ignore `paper_trading` and create real bots).
 The backend only accepts browser calls from origins listed in `CORS_ORIGINS` (default `http://localhost:5173`).
 
 The **Analyses** tab (`/#reports`) shows the backtest reports of `backend/tests/backtests/reports/` (walk-forward
 validations with charts, and the text output of every backtest), served by `GET /reports`. Backtests run locally, so
 the tab is empty on the server unless reports are copied there (folder set by `REPORTS_DIR`).
+
+The **Bots** tab launches bots (strategy, crypto, **Paper trading** switch: simulated orders, never sent to Coinbase;
+on by default), lists the running ones with their mode and open position, stops them, lists every bot of the database (stopped ones included) and restarts them. The header badge shows the
+server mode (`GET /system/status`: `USE_SANDBOX=True` makes every bot simulated). The **Mémo** tab (`/#guide`) is
+the user guide: where the project stands, paper trading step by step, the interface and the API.
 
 Add a shadcn/ui component: ``npx shadcn@latest add <component>`` (e.g. `dialog`, `select`)
 

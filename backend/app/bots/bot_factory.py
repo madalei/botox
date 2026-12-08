@@ -17,4 +17,11 @@ def build_bot_from_orm(db_bot: Bot) -> BaseBot:
   strategy = strategy_class(**db_bot.params)
   # Position sauvegardée (achat en cours, stop suiveur...) : sans elle, les BTC achetés avant le redémarrage ne seraient jamais revendus
   strategy.load_state(db_bot.state)
-  return BaseBot(bot_id=db_bot.id, strategy=strategy, check_interval=db_bot.params.get("check_interval", 900))
+  return BaseBot(
+      bot_id=db_bot.id,
+      strategy=strategy,
+      check_interval=db_bot.params.get("check_interval", 900),
+      # Bot créé avant le paper trading par bot : réel (comportement d'avant)
+      paper_trading=db_bot.params.get("paper_trading", False),
+      capital=db_bot.params.get("capital", 1000.0),
+  )

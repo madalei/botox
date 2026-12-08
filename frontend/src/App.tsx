@@ -1,11 +1,18 @@
 import { useState } from 'react'
+import { NewBotForm } from '@/components/bots/NewBotForm'
+import { ApiTargetSwitch } from '@/components/ApiTargetSwitch'
+import { Memo } from '@/components/Memo'
+import { ServerModeBadge } from '@/components/ServerModeBadge'
+import { GuidePage } from '@/pages/GuidePage'
 import { RunningBotsPage } from '@/pages/RunningBotsPage'
 import { OrdersPage } from '@/pages/OrdersPage'
 import { ReportsPage } from '@/pages/ReportsPage'
+import { StoredBotsPage } from '@/pages/StoredBotsPage'
 
 const TABS = [
   { id: 'bots', label: 'Bots' },
   { id: 'reports', label: 'Analyses' },
+  { id: 'guide', label: 'Mémo' },
 ] as const
 type Tab = (typeof TABS)[number]['id']
 
@@ -39,16 +46,31 @@ function App() {
               </button>
             ))}
           </nav>
+          <div className="ml-auto flex items-center gap-3">
+            <ApiTargetSwitch />
+            <ServerModeBadge />
+          </div>
         </div>
       </header>
       <main className="mx-auto max-w-6xl p-6 space-y-6">
         {tab === 'bots' && (
           <>
+            <Memo title="Mémo paper trading">
+              Lance un bot par crypto avec le curseur <strong>Paper trading</strong> activé : prix réels, ordres
+              simulés. Le bot ne décide qu'une fois par jour, et le backtest ne fait que 3 à 4 achats par an : il peut
+              s'écouler des semaines sans trade.{' '}
+              <button type="button" className="underline underline-offset-4 hover:text-foreground" onClick={() => setTab('guide')}>
+                Voir le mémo complet
+              </button>
+            </Memo>
             <RunningBotsPage />
+            <NewBotForm />
+            <StoredBotsPage />
             <OrdersPage />
           </>
         )}
         {tab === 'reports' && <ReportsPage />}
+        {tab === 'guide' && <GuidePage />}
       </main>
     </div>
   )

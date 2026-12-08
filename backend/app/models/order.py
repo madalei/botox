@@ -1,4 +1,4 @@
-from sqlalchemy import String, Numeric, DateTime, ForeignKey
+from sqlalchemy import Boolean, String, Numeric, DateTime, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
 from app.infrastructure.adapters.database import Base
 from datetime import datetime
@@ -21,6 +21,8 @@ class Order(Base):
         DateTime(timezone=True),
         nullable=True,
     )
+    # True : ordre simulé (bot en paper trading ou serveur en sandbox), sans argent réel. None : ordre antérieur à la colonne
+    paper: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
     # Execution tracking
     #status: Mapped[str] = mapped_column(String, default="PENDING")  # PENDING, EXECUTED, FAILED, CANCELLED

@@ -159,3 +159,21 @@ async def stop_bot(bot_id: str, bot_manager: BotManager = Depends(get_bot_manage
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return {"bot_id": bot_id, "status": "S"}
+
+
+@router.delete("/bots/{bot_id}")
+def delete_bot(bot_id: str, request: Request, db: Session = Depends(get_db)):
+    """
+    Supprime un bot arrêté (409 s'il tourne : l'arrêter d'abord).
+    Sans ordre réel exécuté : effacé avec ses ordres et ses logs. Avec : archivé, ses ordres réels restent en base
+    (Reporting, export CSV). Réponse : action "deleted" ou "archived".
+    """
+    bot_manager = request.app.state.bot_manager
+    if any(bot["bot_id"] == bot_id for bot in bot_manager.list_running_bots()):
+        raise HTTPException(status_code=409, detail="Bot en cours : l'arrêter avant de le supprimer")
+    try:
+        result = BotRepository(db).delete_or_archive(bot_id, applicationSettings.sandbox_mode)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    bot_logger.info(f"Bot {result['action']} ({result['orders']} orders)", extra={"bot_id": bot_id})
+    return result

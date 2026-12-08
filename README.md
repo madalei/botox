@@ -57,6 +57,11 @@ its last EUR price; read-only, also with `USE_SANDBOX=True`). The backend record
 (`WALLET_SNAPSHOT_INTERVAL` seconds, 0 = off, table `wallet_snapshots`): the **Reporting** tab charts it
 (`GET /wallet/history`). That value includes deposits, withdrawals and manual trades, not only the bots.
 
+Fees: each real order is read back on Coinbase to store the fee actually paid and the real fill price; simulated
+orders get an estimated fee at the account taker rate. The **Reporting** tab shows the Coinbase fee tier
+(`GET /fees/summary`), the fee of each order (≈ when estimated) and exports every order with its fee as CSV
+(`GET /orders/export.csv`, `;` separator).
+
 The **Reporting** tab (`/#reporting`) follows the bots, simulated and real ones apart (and per quote currency, EUR and
 USDT are never added up): realized P&L of closed trades net of estimated fees (0.6 % per side), open positions valued
 at the current price, cumulative P&L chart, results per bot and the order history, served by `GET /reporting`.
@@ -66,7 +71,7 @@ validations with charts, and the text output of every backtest), served by `GET 
 the tab is empty on the server unless reports are copied there (folder set by `REPORTS_DIR`).
 
 The **Bots** tab launches bots (strategy, crypto, **Paper trading** switch: simulated orders, never sent to Coinbase;
-on by default), lists the running ones with their mode and open position, stops them, lists every bot of the database (stopped ones included) and restarts them. The header badge shows the
+on by default), lists the running ones with their mode and open position, stops them, lists every bot of the database (stopped ones included), restarts or deletes them (`DELETE /bots/{id}`: a bot with real executed orders is archived instead, its orders are kept). The header badge shows the
 server mode (`GET /system/status`: `USE_SANDBOX=True` makes every bot simulated). The **Mémo** tab (`/#guide`) is
 the user guide: where the project stands, paper trading step by step, the interface and the API.
 

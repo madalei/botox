@@ -35,6 +35,12 @@ async def read_wallet(exchange, quote: str = QUOTE) -> dict:
             bot_logger.warning(f"Wallet: no {currency}/{quote} price: {direct_error}")
             return None
 
+    try:
+        portfolio = await exchange.get_portfolio()
+    except Exception as e:
+        bot_logger.warning(f"Wallet: portfolio unknown: {e}")
+        portfolio = None
+
     currencies = sorted(balances)
     prices = await asyncio.gather(*(price(currency) for currency in currencies))
     assets = []
@@ -52,6 +58,8 @@ async def read_wallet(exchange, quote: str = QUOTE) -> dict:
     return {
         "taken_at": datetime.now(timezone.utc),
         "quote": quote,
+        # Portefeuille Coinbase de la clé (les soldes sont les siens, pas ceux de tout le compte)
+        "portfolio": portfolio,
         "total_value": sum(asset["value"] for asset in assets if asset["value"] is not None),
         "assets": assets,
         "unpriced": [asset["currency"] for asset in assets if asset["value"] is None],

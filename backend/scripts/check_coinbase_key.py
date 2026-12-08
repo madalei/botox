@@ -4,6 +4,10 @@ Vérifie une clé d'API Coinbase (CDP) SANS passer d'ordre : format de la clé, 
 À lancer après avoir mis la clé dans backend/.env (COINBASE_API_KEY_NAME, COINBASE_API_PRIVATE_KEY) :
     python scripts/check_coinbase_key.py               # clé locale : lecture seule attendue
     python scripts/check_coinbase_key.py --role server  # clé du serveur : lecture + trading attendus
+    python scripts/check_coinbase_key.py --portfolio botox-wallet  # vérifie aussi le portefeuille ciblé
+
+Une clé Coinbase est rattachée à un seul portefeuille (choisi à sa création) : soldes lus et ordres passés sont
+ceux de ce portefeuille. Le script affiche son nom.
 
 Le script ne démarre pas le backend (aucun bot relancé) et n'appelle que des routes de lecture ; l'adaptateur est
 de toute façon créé en mode simulation, un ordre ne pourrait pas partir. La clé privée n'est jamais affichée.
@@ -90,7 +94,18 @@ def explain_error(error: Exception) -> str:
     return "voir le message de Coinbase ci-dessus"
 
 
-async def run(role: str, symbol: str) -> int:
+def check_portfolio(portfolio: dict | None, expected: str | None) -> str | None:
+    """Problème si la clé ne cible pas le portefeuille attendu (comparaison du nom, sans tenir compte de la casse)."""
+    if not expected:
+        return None
+    name = (portfolio or {}).get("name")
+    if not name or name.strip().lower() != expected.strip().lower():
+        return (f"la clé cible le portefeuille « {name or '?'} », pas « {expected} » : recréer la clé en choisissant "
+                f"ce portefeuille")
+    return None
+
+
+async def run(role: str, symbol: str, expected_portfolio: str | None = None) -> int:
     name = os.getenv("COINBASE_API_KEY_NAME", "").strip()
     secret = os.getenv("COINBASE_API_PRIVATE_KEY", "").strip().replace("\\n", "\n")
 
@@ -119,16 +134,23 @@ async def run(role: str, symbol: str) -> int:
         else:
             for right in ("can_view", "can_trade", "can_transfer"):
                 print(f"  · {right} : {'oui' if permissions.get(right) else 'non'}")
-            if permissions.get("portfolio_type"):
-                print(f"  · portefeuille : {permissions.get('portfolio_type')}")
+            try:
+                portfolio = await exchange.get_portfolio()
+            except Exception as e:
+                portfolio = {"uuid": permissions.get("portfolio_uuid"), "name": None}
+                print(f"  ! nom du portefeuille illisible : {e}")
+            print(f"  · portefeuille : {portfolio.get('name') or '?'} ({portfolio.get('uuid')})")
             problems, warnings = assess_permissions(permissions, role)
+            portfolio_problem = check_portfolio(portfolio, expected_portfolio)
+            if portfolio_problem:
+                problems.append(portfolio_problem)
             for warning in warnings:
                 print(f"  ! {warning}")
             for problem in problems:
                 print(f"  ✗ {problem}")
             failed = bool(problems)
 
-        print("\nSolde du compte")
+        print("\nSolde du portefeuille")
         try:
             wallet = await read_wallet(exchange)
             print(f"  · total : {wallet['total_value']:.2f} {wallet['quote']}")
@@ -160,9 +182,10 @@ def main():
                         help="local : lecture seule attendue ; server : lecture + trading attendus")
     parser.add_argument("--env", default=str(BACKEND_DIR / ".env"), help="fichier .env à lire (défaut : backend/.env)")
     parser.add_argument("--symbol", default="BTC/EUR")
+    parser.add_argument("--portfolio", help="nom du portefeuille Coinbase que la clé doit cibler, ex. botox-wallet")
     args = parser.parse_args()
     load_dotenv(args.env, override=True)
-    sys.exit(asyncio.run(run(args.role, args.symbol)))
+    sys.exit(asyncio.run(run(args.role, args.symbol, args.portfolio)))
 
 
 if __name__ == "__main__":

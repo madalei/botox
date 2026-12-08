@@ -121,7 +121,7 @@ export function RunningBotsPage() {
                     </TableCell>
                     <TableCell className="text-right">
                       <Button variant="outline" size="sm" onClick={() => confirmStop(bot)} disabled={stop.isPending}>
-                        Arrêter
+                        Stop
                       </Button>
                     </TableCell>
                   </TableRow>

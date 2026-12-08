@@ -43,3 +43,15 @@ class MarketDataProviderInterface(ABC):
         Lecture seule (aucun ordre) : lu aussi en paper trading, pour afficher le portefeuille réel.
         """
         raise NotImplementedError("No account balance for this exchange")
+
+    async def get_order(self, order_id: str, symbol: str) -> dict:
+        """Ordre passé sur l'exchange, au format ccxt (status, filled, average, fee {cost, currency})."""
+        raise NotImplementedError("Order lookup not supported for this exchange")
+
+    async def get_fee_summary(self) -> dict:
+        """Résumé des frais du compte (format de l'exchange)."""
+        raise NotImplementedError("Fee summary not supported for this exchange")
+
+    async def get_portfolio(self) -> dict | None:
+        """Portefeuille du compte auquel la clé est rattachée ({uuid, name, type}), None si sans objet."""
+        return None

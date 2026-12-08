@@ -34,6 +34,11 @@ def upgrade_schema(target_engine=None):
     with (target_engine or engine).begin() as connection:
         connection.execute(text("ALTER TABLE bots ADD COLUMN IF NOT EXISTS state JSONB"))
         connection.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS paper BOOLEAN"))
+        # Exécution réelle et frais (app/services/fees.py)
+        for column, sql_type in [("exchange_order_id", "TEXT"), ("executed_price", "NUMERIC"),
+                                 ("filled_amount", "NUMERIC"), ("fee", "NUMERIC"), ("fee_currency", "TEXT"),
+                                 ("fee_estimated", "BOOLEAN")]:
+            connection.execute(text(f"ALTER TABLE orders ADD COLUMN IF NOT EXISTS {column} {sql_type}"))
         # Historique de la valeur du portefeuille (app/services/wallet.py)
         connection.execute(text(
             "CREATE TABLE IF NOT EXISTS wallet_snapshots ("
@@ -43,3 +48,5 @@ def upgrade_schema(target_engine=None):
         connection.execute(text(
             "CREATE INDEX IF NOT EXISTS ix_wallet_snapshots_taken_at ON wallet_snapshots (taken_at)"
         ))
+        connection.execute(text("ALTER TABLE wallet_snapshots ADD COLUMN IF NOT EXISTS portfolio_uuid TEXT"))
+        connection.execute(text("ALTER TABLE wallet_snapshots ADD COLUMN IF NOT EXISTS portfolio_name TEXT"))

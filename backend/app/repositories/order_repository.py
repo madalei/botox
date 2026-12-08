@@ -93,3 +93,11 @@ class OrderRepository:
 
     def get_orders_by_bot_id(self, bot_id: str) -> list[type[Order]]:
         return self.db.query(Order).filter(Order.bot_id == bot_id).all()
+
+    def get_orders_missing_fees(self) -> list[Order]:
+        """Ordres réels exécutés, connus de l'exchange, dont les frais n'ont pas encore été enregistrés."""
+        return (
+            self.db.query(Order)
+            .filter(Order.status == "EXECUTED", Order.exchange_order_id.isnot(None), Order.fee.is_(None))
+            .all()
+        )

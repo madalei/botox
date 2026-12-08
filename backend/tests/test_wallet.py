@@ -25,6 +25,7 @@ def fake_exchange(balances):
         return PRICES[symbol]
 
     exchange.get_price = AsyncMock(side_effect=get_price)
+    exchange.get_portfolio = AsyncMock(return_value={"uuid": "e517", "name": "botox-wallet", "type": "CONSUMER"})
     return exchange
 
 
@@ -43,6 +44,7 @@ async def test_wallet_is_valued_in_eur_biggest_first_unpriced_last():
     assert [a["currency"] for a in wallet["assets"]] == ["BTC", "ETH", "EUR", "XYZ"]
     assert wallet["total_value"] == pytest.approx(600 + 200 + 150)
     assert wallet["unpriced"] == ["XYZ"]
+    assert wallet["portfolio"]["name"] == "botox-wallet"
     eur = next(a for a in wallet["assets"] if a["currency"] == "EUR")
     assert eur == {"currency": "EUR", "total": 150.0, "free": 100.0, "price": 1.0, "value": 150.0}
 
@@ -107,6 +109,53 @@ def test_history_route_returns_points_in_time_order(test_db):
     for hours, value in [(1, 110.0), (30, 100.0), (24 * 400, 50.0)]:
         repository.add_snapshot({"taken_at": now - timedelta(hours=hours), "quote": "EUR", "total_value": value, "assets": []})
 
-    points = client_with(MagicMock(), test_db).get("/wallet/history?days=365").json()["points"]
+    exchange = MagicMock(get_portfolio=AsyncMock(side_effect=Exception("no key")))
+    points = client_with(exchange, test_db).get("/wallet/history?days=365").json()["points"]
 
     assert [p["total_value"] for p in points] == [100.0, 110.0]  # le relevé d'il y a 400 jours est hors période
+
+
+def test_history_only_shows_the_portfolio_of_the_current_key(test_db):
+    repository = WalletRepository(test_db)
+    now = datetime.now(timezone.utc)
+    repository.add_snapshot({"taken_at": now - timedelta(hours=3), "quote": "EUR", "total_value": 4500.0, "assets": [],
+                             "portfolio": {"uuid": "primary", "name": "Primary"}})
+    repository.add_snapshot({"taken_at": now - timedelta(hours=2), "quote": "EUR", "total_value": 4400.0, "assets": []})
+    repository.add_snapshot({"taken_at": now - timedelta(hours=1), "quote": "EUR", "total_value": 99.9, "assets": [],
+                             "portfolio": {"uuid": "botox", "name": "botox-wallet"}})
+    exchange = MagicMock(get_portfolio=AsyncMock(return_value={"uuid": "botox", "name": "botox-wallet"}))
+
+    body = client_with(exchange, test_db).get("/wallet/history").json()
+
+    assert [p["total_value"] for p in body["points"]] == [99.9]
+    assert body["portfolio"]["name"] == "botox-wallet"
+
+
+@pytest.mark.asyncio
+async def test_coinbase_balances_are_those_of_the_key_portfolio():
+    # API v3 (Advanced Trade) : soldes du seul portefeuille de la clé, pas de tout le compte (API v2)
+    from app.infrastructure.adapters.coinbase_adapter import CoinbaseAdapter
+    adapter = CoinbaseAdapter(api_key=None, secret=None, sandbox=True)
+    adapter.client.fetch_balance = AsyncMock(return_value={"total": {"BTC": 0.0023, "EUR": 0}, "free": {"BTC": 0.0023}})
+    try:
+        assert await adapter.get_balances() == {"BTC": {"total": 0.0023, "free": 0.0023}}
+        adapter.client.fetch_balance.assert_awaited_with({"v3": True})
+        adapter.paper_trading = False
+        assert await adapter.get_free_balance("BTC") == 0.0023
+        adapter.client.fetch_balance.assert_awaited_with({"v3": True})
+    finally:
+        await adapter.close()
+
+
+@pytest.mark.asyncio
+async def test_portfolio_name_comes_from_the_key_permissions():
+    from app.infrastructure.adapters.coinbase_adapter import CoinbaseAdapter
+    adapter = CoinbaseAdapter(api_key=None, secret=None, sandbox=True)
+    adapter.client.v3PrivateGetBrokerageKeyPermissions = AsyncMock(
+        return_value={"portfolio_uuid": "e517", "portfolio_type": "CONSUMER"})
+    adapter.client.v3PrivateGetBrokeragePortfolios = AsyncMock(return_value={"portfolios": [
+        {"name": "Primary", "uuid": "2822", "type": "DEFAULT"}, {"name": "botox-wallet", "uuid": "e517"}]})
+    try:
+        assert await adapter.get_portfolio() == {"uuid": "e517", "name": "botox-wallet", "type": "CONSUMER"}
+    finally:
+        await adapter.close()

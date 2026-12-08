@@ -19,6 +19,8 @@ class WalletRepository:
             taken_at=wallet["taken_at"],
             quote=wallet["quote"],
             total_value=wallet["total_value"],
+            portfolio_uuid=(wallet.get("portfolio") or {}).get("uuid"),
+            portfolio_name=(wallet.get("portfolio") or {}).get("name"),
             assets=wallet["assets"],
         )
         self.db.add(snapshot)
@@ -26,13 +28,12 @@ class WalletRepository:
         self.db.refresh(snapshot)
         return snapshot
 
-    def history(self, since: datetime, quote: str) -> list[WalletSnapshot]:
-        return (
-            self.db.query(WalletSnapshot)
-            .filter(WalletSnapshot.taken_at >= since, WalletSnapshot.quote == quote)
-            .order_by(WalletSnapshot.taken_at)
-            .all()
-        )
+    def history(self, since: datetime, quote: str, portfolio_uuid: str | None = None) -> list[WalletSnapshot]:
+        """Relevés depuis `since` ; avec portfolio_uuid, seulement ceux de ce portefeuille."""
+        query = self.db.query(WalletSnapshot).filter(WalletSnapshot.taken_at >= since, WalletSnapshot.quote == quote)
+        if portfolio_uuid:
+            query = query.filter(WalletSnapshot.portfolio_uuid == portfolio_uuid)
+        return query.order_by(WalletSnapshot.taken_at).all()
 
     def close(self):
         # Session créée ici (tâche de fond) : à fermer ; session injectée par FastAPI : fermée par get_db

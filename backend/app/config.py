@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     # Relevé de la valeur du portefeuille toutes les N secondes (courbe de l'onglet Reporting) ; 0 = désactivé
     wallet_snapshot_interval: int = int(os.getenv("WALLET_SNAPSHOT_INTERVAL", "3600"))
 
+    # Relecture du palier de frais Coinbase et rattrapage des frais réels manquants, toutes les N secondes ; 0 = désactivé
+    fees_refresh_interval: int = int(os.getenv("FEES_REFRESH_INTERVAL", "900"))
+
     # Rapports des backtests (tests/backtests/reports/<exchange>/*.json | *.txt), affichés par le frontend (onglet Backtests).
     # Les backtests tournent en local : sur le serveur, ce dossier n'existe pas tant qu'on n'y copie pas les rapports.
     reports_dir: str = os.getenv(

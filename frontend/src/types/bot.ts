@@ -12,6 +12,9 @@ export type RunningBot = {
   capital?: number // capital fictif du paper trading
   check_interval?: number
   state?: BotState
+  // Bot réel : dernière lecture du solde ratée (il achète alors sur son capital fixe), null si elle a réussi
+  balance_error?: string | null
+  balance_checked_at?: string | null
 }
 
 // Mirrors StoredBot in backend/app/api/queries/bots.py (GET /bots) : bot enregistré en base

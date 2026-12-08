@@ -20,6 +20,9 @@ class RunningBot(BaseModel):
     capital: float  # capital fictif du paper trading
     check_interval: int
     state: Dict[str, Any]  # position en cours (is_position_open, entry_price, position_size...)
+    # Bot réel : dernière lecture du solde ratée (le bot utilise alors son capital fixe), None si elle a réussi
+    balance_error: str | None = None
+    balance_checked_at: datetime | None = None
 
 class StoredBot(BaseModel):
     """Bot enregistré en base, en cours ("R") ou arrêté ("S")."""

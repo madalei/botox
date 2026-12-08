@@ -124,6 +124,7 @@ def test_running_bots_list_shows_the_mode_and_the_position():
     assert listed["paper_trading"] is True
     assert listed["capital"] == 500
     assert listed["state"]["is_position_open"] is False
+    assert listed["balance_error"] is None and listed["balance_checked_at"] is None
 
 
 def api_client():

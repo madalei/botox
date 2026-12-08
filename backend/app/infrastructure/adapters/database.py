@@ -27,10 +27,19 @@ def get_db():
 
 def upgrade_schema(target_engine=None):
     """
-    Ajoute les colonnes créées après la première mise en place de la base.
+    Ajoute les colonnes (et tables) créées après la première mise en place de la base.
     Les scripts de migrations/ ne s'exécutent qu'au tout premier démarrage du conteneur Postgres (volume vide) :
     une base existante est mise à jour ici, à chaque démarrage. IF NOT EXISTS rend l'opération sans effet si c'est déjà fait.
     """
     with (target_engine or engine).begin() as connection:
         connection.execute(text("ALTER TABLE bots ADD COLUMN IF NOT EXISTS state JSONB"))
         connection.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS paper BOOLEAN"))
+        # Historique de la valeur du portefeuille (app/services/wallet.py)
+        connection.execute(text(
+            "CREATE TABLE IF NOT EXISTS wallet_snapshots ("
+            "id SERIAL PRIMARY KEY, taken_at TIMESTAMPTZ NOT NULL DEFAULT now(), quote TEXT NOT NULL DEFAULT 'EUR', "
+            "total_value NUMERIC NOT NULL, assets JSONB NOT NULL)"
+        ))
+        connection.execute(text(
+            "CREATE INDEX IF NOT EXISTS ix_wallet_snapshots_taken_at ON wallet_snapshots (taken_at)"
+        ))

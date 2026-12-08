@@ -38,7 +38,10 @@ const API_ROUTES = [
   ['POST', '/bots/{id}/stop', 'Arrêter un bot (sa position n’est pas vendue)'],
   ['POST', '/bots/{id}/restart', 'Relancer un bot arrêté, avec sa position'],
   ['GET', '/orders', 'Ordres passés, simulés ou réels (champ paper)'],
-  ['GET', '/reports', 'Rapports des backtests (onglet Analyses)'],
+  ['GET', '/wallet', 'Solde actuel du compte Coinbase, valorisé en EUR (onglet Bots)'],
+  ['GET', '/wallet/history', 'Valeur du portefeuille relevée toutes les heures (onglet Reporting)'],
+  ['GET', '/reporting', 'Résultats des bots et ordres, par mode et par devise (onglet Reporting)'],
+  ['GET', '/reports', 'Rapports des backtests (onglet Backtests)'],
 ] as const
 
 const code = 'rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground'
@@ -65,7 +68,7 @@ export function GuidePage() {
         <CardContent>
           <ol className="space-y-4">
             <Step status="done" title="Tester les stratégies sur des années qu'elles n'ont pas vues">
-              Validation 2021-2026 sur BTC, ETH, SOL (onglet Analyses). Aucune stratégie ne rapporte durablement plus que
+              Validation 2021-2026 sur BTC, ETH, SOL (onglet Backtests). Aucune stratégie ne rapporte durablement plus que
               garder ses cryptos ; celles qui suivent la tendance perdent beaucoup moins dans les krachs.
             </Step>
             <Step status="done" title={`Coder « ${recommended.label} » dans le bot`}>
@@ -116,7 +119,8 @@ export function GuidePage() {
               journalière (minuit UTC, vers 1 h à Paris).
             </li>
             <li>
-              <strong>Suivre</strong> dans l'onglet Bots : la colonne Position, et les ordres marqués « simulé ».
+              <strong>Suivre</strong> dans l'onglet Reporting, mode Simulé : résultat des trades, positions ouvertes et
+              ordres passés.
             </li>
             <li>
               <strong>Comparer au backtest</strong> : chaque achat doit avoir lieu le jour où la clôture dépasse le plus
@@ -198,10 +202,15 @@ export function GuidePage() {
             </dd>
             <dt className="font-medium">Bots</dt>
             <dd className="text-muted-foreground">
-              Les bots actifs (mode, position en cours, paramètres, bouton Arrêter), le lancement d'un bot, tous les bots
-              en base (arrêtés compris, bouton Relancer) et la liste des ordres.
+              Le solde du compte Coinbase réel, les bots actifs (mode, position en cours, paramètres, bouton Arrêter), le lancement d'un bot, tous les bots
+              en base (arrêtés compris, bouton Relancer).
             </dd>
-            <dt className="font-medium">Analyses</dt>
+            <dt className="font-medium">Reporting</dt>
+            <dd className="text-muted-foreground">
+              L'évolution de la valeur du compte Coinbase, puis les résultats des bots, simulés ou réels (jamais mélangés) : gain réalisé net de frais estimés, positions
+              ouvertes au prix actuel, courbe du gain cumulé, détail par bot et historique des ordres.
+            </dd>
+            <dt className="font-medium">Backtests</dt>
             <dd className="text-muted-foreground">Résultats des backtests sur années non vues, avec les graphiques.</dd>
             <dt className="font-medium">Mémo</dt>
             <dd className="text-muted-foreground">Cette page.</dd>

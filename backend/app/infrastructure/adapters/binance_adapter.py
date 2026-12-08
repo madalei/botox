@@ -67,6 +67,17 @@ class BinanceAdapter(MarketDataProviderInterface):
         ticker = await self.client.fetch_ticker(symbol)
         return ticker["last"]
 
+    async def get_balances(self) -> dict[str, dict[str, float]]:
+        """Soldes non nuls du compte, ex. {"EUR": {"total": 120.0, "free": 100.0}}. Lecture seule, même en paper trading."""
+        balance = await self.client.fetch_balance()
+        totals = balance.get("total") or {}
+        free = balance.get("free") or {}
+        return {
+            currency: {"total": float(total), "free": float(free.get(currency) or 0.0)}
+            for currency, total in totals.items()
+            if total
+        }
+
     async def fetch_ohlcv(self, symbol: str, timeframe: str = "1m", since: int | None = None, limit: int = 30):
         """
         Fetch OHLCV candels and return: [timestamp, open, high, low, close, volume]

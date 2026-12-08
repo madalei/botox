@@ -1,5 +1,5 @@
 // Stratégies qu'on peut lancer depuis l'interface, avec ce que les backtests en disent
-// (walk-forward BTC/ETH/SOL 2021-01 → 2026-11, voir l'onglet Analyses)
+// (walk-forward BTC/ETH/SOL 2021-01 → 2026-11, voir l'onglet Backtests)
 
 export type StrategyChoice = {
   id: string // nom de la classe côté backend (RunningBot.strategy)

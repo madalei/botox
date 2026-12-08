@@ -34,7 +34,7 @@ export function ReportsPage() {
     <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
       <Card className="h-fit">
         <CardHeader>
-          <CardTitle>Analyses</CardTitle>
+          <CardTitle>Backtests</CardTitle>
           <CardDescription>Rapports des backtests, du plus récent au plus ancien</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4 text-sm">

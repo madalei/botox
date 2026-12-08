@@ -140,3 +140,57 @@
     --series-2: #e76624;
     --series-3: #00a888;
 }
+
+/* ---------------------------------------------------------------------------------------------------------------
+   Thème « ski années 80 » : une couleur vive par onglet (repère de navigation), rayures rétro sous l'en-tête,
+   marine à la place du noir. Les couleurs des graphiques (--series-*) ne changent pas : palette validée à part.
+   Chaque teinte a une version vive (rayures, liserés) et une version foncée pour le texte (contraste >= 4,5:1).
+   --------------------------------------------------------------------------------------------------------------- */
+:root {
+    --ski-navy: #1d2350;
+    --ski-snow: #f4f6fb;
+    --ski-teal: #12a6a0;
+    --ski-teal-ink: #0b6f6b;
+    --ski-magenta: #e2337f;
+    --ski-magenta-ink: #b0195b;
+    --ski-orange: #f5862a;
+    --ski-orange-ink: #a94c06;
+    --ski-violet: #6b4fd8;
+    --ski-violet-ink: #4f35b3;
+    --ski-yellow: #f7c948;
+
+    /* Boutons principaux, interrupteurs, focus : marine plutôt que noir */
+    --primary: var(--ski-navy);
+    --ring: color-mix(in oklab, var(--ski-navy) 45%, white);
+
+    /* Couleur de l'onglet affiché (définie par App.tsx sur <main>) */
+    --section: var(--ski-teal);
+    --section-ink: var(--ski-teal-ink);
+}
+
+/* Rayures sous l'en-tête */
+.ski-stripes {
+    height: 10px;
+    background: linear-gradient(
+        to bottom,
+        var(--ski-violet) 0 25%,
+        var(--ski-magenta) 25% 50%,
+        var(--ski-orange) 50% 75%,
+        var(--ski-yellow) 75% 100%
+    );
+}
+
+/* Liseré de la couleur de l'onglet en haut de chaque carte de la page */
+main [data-slot="card"] {
+    position: relative;
+}
+main [data-slot="card"]::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 3px;
+    background: var(--section);
+}
+main [data-slot="card-title"] {
+    font-weight: 600;
+}

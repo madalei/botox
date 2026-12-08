@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { MountainSnow } from 'lucide-react'
+import { useState, type CSSProperties } from 'react'
 import { NewBotForm } from '@/components/bots/NewBotForm'
 import { ApiTargetSwitch } from '@/components/ApiTargetSwitch'
 import { Memo } from '@/components/Memo'
@@ -10,11 +11,12 @@ import { ReportsPage } from '@/pages/ReportsPage'
 import { StoredBotsPage } from '@/pages/StoredBotsPage'
 import { WalletCard } from '@/components/wallet/WalletCard'
 
+// Chaque onglet a sa couleur (thème « ski années 80 », index.css) : onglet actif, liseré des cartes de la page
 const TABS = [
-  { id: 'bots', label: 'Bots' },
-  { id: 'reporting', label: 'Reporting' },
-  { id: 'backtests', label: 'Backtests' },
-  { id: 'guide', label: 'Mémo' },
+  { id: 'bots', label: 'Bots', color: 'teal' },
+  { id: 'reporting', label: 'Reporting', color: 'magenta' },
+  { id: 'backtests', label: 'Backtests', color: 'orange' },
+  { id: 'guide', label: 'Mémo', color: 'violet' },
 ] as const
 type Tab = (typeof TABS)[number]['id']
 
@@ -32,20 +34,31 @@ function App() {
     setTabState(id)
   }
 
+  const color = TABS.find(({ id }) => id === tab)?.color ?? 'teal'
+
   return (
-    <div className="min-h-screen bg-muted/40">
-      <header className="border-b bg-background">
+    <div className="min-h-screen bg-(--ski-snow)">
+      <header className="bg-background">
         <div className="mx-auto flex max-w-6xl items-center gap-8 px-6 py-4">
-          <h1 className="text-xl font-semibold">Botox · Backof</h1>
+          <h1 className="flex items-center gap-2 text-xl font-bold italic tracking-tight text-(--ski-navy)">
+            <MountainSnow className="size-6 not-italic" aria-hidden />
+            Botox · Backof
+          </h1>
           <nav className="flex gap-1" aria-label="Sections">
-            {TABS.map(({ id, label }) => (
+            {TABS.map(({ id, label, color }) => (
               <button
                 key={id}
                 type="button"
                 onClick={() => setTab(id)}
                 aria-current={tab === id ? 'page' : undefined}
-                className={`rounded-md px-3 py-1.5 text-sm ${tab === id ? 'bg-muted font-medium' : 'text-muted-foreground hover:text-foreground'}`}
+                style={{ '--tab': `var(--ski-${color})`, '--tab-ink': `var(--ski-${color}-ink)` } as CSSProperties}
+                className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-sm ${
+                  tab === id
+                    ? 'bg-(--tab)/12 font-semibold text-(--tab-ink)'
+                    : 'text-muted-foreground hover:bg-(--tab)/8 hover:text-(--tab-ink)'
+                }`}
               >
+                <span className="size-2 rounded-full bg-(--tab)" aria-hidden />
                 {label}
               </button>
             ))}
@@ -55,8 +68,12 @@ function App() {
             <ServerModeBadge />
           </div>
         </div>
+        <div className="ski-stripes" aria-hidden />
       </header>
-      <main className="mx-auto max-w-6xl p-6 space-y-6">
+      <main
+        className="mx-auto max-w-6xl p-6 space-y-6"
+        style={{ '--section': `var(--ski-${color})`, '--section-ink': `var(--ski-${color}-ink)` } as CSSProperties}
+      >
         {tab === 'bots' && (
           <>
             <WalletCard />

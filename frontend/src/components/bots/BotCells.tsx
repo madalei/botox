@@ -7,7 +7,7 @@ const quantity = new Intl.NumberFormat('fr-FR', { maximumSignificantDigits: 4 })
 /** simulé / réel ; « ? » si le backend ne le dit pas (version antérieure au paper trading par bot). */
 export function ModeBadge({ paper }: { paper: boolean | undefined }) {
   if (paper === undefined) return <Badge variant="outline" title="Backend pas à jour : mode inconnu">?</Badge>
-  return paper ? <Badge variant="secondary">simulé</Badge> : <Badge variant="destructive">réel</Badge>
+  return paper ? <Badge variant="simulated">simulé</Badge> : <Badge variant="destructive">réel</Badge>
 }
 
 /** Position en cours : quantité et prix d'achat, ou en attente. */

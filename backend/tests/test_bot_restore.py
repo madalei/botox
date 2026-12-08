@@ -75,6 +75,7 @@ async def test_position_is_sized_on_real_balance():
 
     exchange.get_free_balance.assert_awaited_once_with("EUR")
     assert bot.strategy.get_state()["position_size"] * 100 == pytest.approx(10)
+    assert bot.balance_error is None and bot.balance_checked_at is not None
 
 
 @pytest.mark.asyncio
@@ -87,6 +88,35 @@ async def test_balance_error_falls_back_to_fixed_capital():
 
     # 1 % de 1000 EUR = 10 EUR à 100 EUR
     assert bot.strategy.get_state()["position_size"] == pytest.approx(0.1)
+    # L'échec est gardé pour être affiché (GET /bots/running), puis effacé dès qu'une lecture réussit
+    assert bot.balance_error == "Coinbase down"
+
+    exchange.get_free_balance = AsyncMock(return_value=500.0)
+    await bot.get_capital(exchange)
+    assert bot.balance_error is None
+
+
+@pytest.mark.asyncio
+async def test_missing_real_balance_is_reported():
+    bot = ma_bot()
+    exchange = exchange_on_buy_candle()
+    exchange.get_free_balance = AsyncMock(return_value=None)  # adaptateur en sandbox
+
+    assert await bot.get_capital(exchange) == bot.capital
+    assert "sandbox" in bot.balance_error
+
+
+@pytest.mark.asyncio
+async def test_paper_bot_never_reads_nor_reports_a_balance():
+    bot = ma_bot()
+    bot.paper_trading = True
+    exchange = exchange_on_buy_candle()
+    exchange.get_free_balance = AsyncMock(side_effect=Exception("should not be called"))
+
+    await bot.get_capital(exchange)
+
+    exchange.get_free_balance.assert_not_awaited()
+    assert bot.balance_error is None and bot.balance_checked_at is None
 
 
 # --- Base de données ----------------------------------------------------------------------------------

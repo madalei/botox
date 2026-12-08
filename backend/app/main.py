@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -8,6 +9,8 @@ from app.infrastructure.adapters.exchange_factory import create_exchange
 from app.services.order_service import OrderService
 from app.bots.bot_manager import BotManager
 from app.infrastructure.adapters.database import upgrade_schema
+from app.repositories.wallet_repository import WalletRepository
+from app.services.wallet import record_wallet_periodically
 
 
 @asynccontextmanager
@@ -29,7 +32,17 @@ async def lifespan(app: FastAPI):
     upgrade_schema()
     await bot_manager.restore_bots()
 
+    # Relevé périodique de la valeur du portefeuille (lecture seule), pour en tracer l'évolution
+    wallet_task = None
+    if applicationSettings.wallet_snapshot_interval > 0:
+        wallet_task = asyncio.create_task(
+            record_wallet_periodically(exchange, WalletRepository, applicationSettings.wallet_snapshot_interval)
+        )
+
     yield  # Application runs here
+
+    if wallet_task:
+        wallet_task.cancel()
 
     # Shutdown (cleanup)
     # e.g., close connections, stop bots gracefully

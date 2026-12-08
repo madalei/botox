@@ -101,6 +101,8 @@ class BotManager:
                 "capital": bot.capital,
                 "check_interval": bot.check_interval,
                 "state": bot.strategy.get_state(),  # position en cours
+                "balance_error": bot.balance_error,
+                "balance_checked_at": bot.balance_checked_at,
             }
             for bot in self._bots.values()
         ]

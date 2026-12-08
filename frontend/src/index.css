@@ -128,7 +128,7 @@
     @apply font-sans;
     }
 }
-/* Couleurs des séries des graphiques (page Analyses) : 3 premiers créneaux de la palette catégorielle validée
+/* Couleurs des séries des graphiques (pages Backtests et Reporting) : 3 premiers créneaux de la palette catégorielle validée
    (distinguables deux à deux, y compris pour les daltoniens). Chaque mode a ses propres teintes. */
 :root {
     --series-1: #257de0;

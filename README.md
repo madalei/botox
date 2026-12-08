@@ -52,7 +52,16 @@ To also reach the production API from the **Local / Serveur** switch of the head
 backend: on an older one the interface blocks bot launches (it would ignore `paper_trading` and create real bots).
 The backend only accepts browser calls from origins listed in `CORS_ORIGINS` (default `http://localhost:5173`).
 
-The **Analyses** tab (`/#reports`) shows the backtest reports of `backend/tests/backtests/reports/` (walk-forward
+The **Bots** tab starts with the current balance of the Coinbase account (`GET /wallet`, every currency valued at
+its last EUR price; read-only, also with `USE_SANDBOX=True`). The backend records the wallet value every hour
+(`WALLET_SNAPSHOT_INTERVAL` seconds, 0 = off, table `wallet_snapshots`): the **Reporting** tab charts it
+(`GET /wallet/history`). That value includes deposits, withdrawals and manual trades, not only the bots.
+
+The **Reporting** tab (`/#reporting`) follows the bots, simulated and real ones apart (and per quote currency, EUR and
+USDT are never added up): realized P&L of closed trades net of estimated fees (0.6 % per side), open positions valued
+at the current price, cumulative P&L chart, results per bot and the order history, served by `GET /reporting`.
+
+The **Backtests** tab (`/#backtests`) shows the backtest reports of `backend/tests/backtests/reports/` (walk-forward
 validations with charts, and the text output of every backtest), served by `GET /reports`. Backtests run locally, so
 the tab is empty on the server unless reports are copied there (folder set by `REPORTS_DIR`).
 

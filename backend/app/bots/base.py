@@ -3,6 +3,7 @@ from app.repositories.order_repository import OrderRepository
 from app.services.logging import bot_logger
 from enum import Enum
 import asyncio
+from datetime import datetime, timezone
 
 class BotStatus(str, Enum):
     CREATED = "created"
@@ -26,6 +27,10 @@ class BaseBot:
         self.check_interval = check_interval  # seconds, by default, checks every 15 minutes (900 seconds).
         self.status = BotStatus.CREATED
         self._task: asyncio.Task | None = None
+        # Dernière lecture du solde réel : erreur (None si elle a réussi) et date, affichées par le frontend
+        # (un bot réel qui ne lit pas son solde dimensionne ses achats sur self.capital, sans que ça se voie ailleurs)
+        self.balance_error: str | None = None
+        self.balance_checked_at: datetime | None = None
 
     async def get_capital(self, exchange) -> float:
         """
@@ -36,12 +41,18 @@ class BaseBot:
         if self.paper_trading:
             return self.capital
         quote_currency = self.strategy.symbol.split("/")[1]
+        self.balance_checked_at = datetime.now(timezone.utc)
         try:
             balance = await exchange.get_free_balance(quote_currency)
         except Exception as e:
             bot_logger.warning(f"Balance unavailable, using fixed capital {self.capital}: {e}", extra={"bot_id": self.bot_id})
+            self.balance_error = str(e) or e.__class__.__name__
             return self.capital
-        return self.capital if balance is None else balance
+        if balance is None:
+            self.balance_error = "solde non fourni par l'exchange (serveur en sandbox ?)"
+            return self.capital
+        self.balance_error = None
+        return balance
 
     async def tick(self, exchange, order_service):
         """

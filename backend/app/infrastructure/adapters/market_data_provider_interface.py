@@ -36,3 +36,10 @@ class MarketDataProviderInterface(ABC):
         None = pas de solde réel (paper trading, backtest) : le bot utilise alors son capital fixe.
         """
         return None
+
+    async def get_balances(self) -> dict[str, dict[str, float]]:
+        """
+        Soldes du compte, devise par devise, ex. {"EUR": {"total": 120.0, "free": 100.0}, "BTC": {...}}.
+        Lecture seule (aucun ordre) : lu aussi en paper trading, pour afficher le portefeuille réel.
+        """
+        raise NotImplementedError("No account balance for this exchange")

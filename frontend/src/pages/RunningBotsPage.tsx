@@ -13,7 +13,8 @@ import {
 import { apiGet, apiPost } from '@/lib/api'
 import { strategyLabel } from '@/lib/strategies'
 import { ModeBadge, Position } from '@/components/bots/BotCells'
-import { formatAmount } from '@/lib/format'
+import { Memo } from '@/components/Memo'
+import { formatAmount, formatDateTime } from '@/lib/format'
 import type { RunningBot } from '@/types/bot'
 
 export function RunningBotsPage() {
@@ -54,6 +55,13 @@ export function RunningBotsPage() {
         {error && <p className="text-destructive">Cannot reach the API: {error.message}</p>}
         {bots && bots.length === 0 && <p className="text-muted-foreground">Aucun bot actif. Lance-en un ci-dessous.</p>}
         {stop.isError && <p className="text-sm text-destructive">{stop.error.message}</p>}
+        {bots?.some((bot) => !bot.paper_trading && bot.balance_error) && (
+          <Memo tone="warning" title="Un bot réel ne lit pas son solde">
+            La lecture du solde Coinbase échoue : le bot calcule ses achats sur son capital fixe au lieu du solde réel
+            (erreur : {bots.find((bot) => !bot.paper_trading && bot.balance_error)?.balance_error}). Vérifier les clés API
+            du backend (droit « view ») : la carte « Solde du portefeuille » fait la même lecture.
+          </Memo>
+        )}
         {bots && bots.length > 0 && (
           <Table>
             <TableHeader>
@@ -87,6 +95,14 @@ export function RunningBotsPage() {
                       {bot.paper_trading && bot.capital !== undefined && (
                         <span className="block text-xs text-muted-foreground">
                           {formatAmount(bot.capital)} {quote} fictifs
+                        </span>
+                      )}
+                      {!bot.paper_trading && bot.balance_error && (
+                        <span
+                          className="mt-1 block max-w-48 whitespace-normal text-xs text-destructive"
+                          title={`Dernière tentative : ${bot.balance_checked_at ? formatDateTime(bot.balance_checked_at) : '?'} — ${bot.balance_error}`}
+                        >
+                          Solde {quote} illisible : achète sur un capital fixe de {formatAmount(bot.capital ?? 0)} {quote}
                         </span>
                       )}
                     </TableCell>

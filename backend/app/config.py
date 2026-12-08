@@ -27,7 +27,10 @@ class Settings(BaseSettings):
         if origin.strip()
     ]
 
-    # Rapports des backtests (tests/backtests/reports/<exchange>/*.json | *.txt), affichés par le frontend (page Analyses).
+    # Relevé de la valeur du portefeuille toutes les N secondes (courbe de l'onglet Reporting) ; 0 = désactivé
+    wallet_snapshot_interval: int = int(os.getenv("WALLET_SNAPSHOT_INTERVAL", "3600"))
+
+    # Rapports des backtests (tests/backtests/reports/<exchange>/*.json | *.txt), affichés par le frontend (onglet Backtests).
     # Les backtests tournent en local : sur le serveur, ce dossier n'existe pas tant qu'on n'y copie pas les rapports.
     reports_dir: str = os.getenv(
         "REPORTS_DIR", os.path.join(os.path.dirname(os.path.dirname(__file__)), "tests", "backtests", "reports")

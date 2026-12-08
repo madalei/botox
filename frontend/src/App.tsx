@@ -5,20 +5,24 @@ import { Memo } from '@/components/Memo'
 import { ServerModeBadge } from '@/components/ServerModeBadge'
 import { GuidePage } from '@/pages/GuidePage'
 import { RunningBotsPage } from '@/pages/RunningBotsPage'
-import { OrdersPage } from '@/pages/OrdersPage'
+import { ReportingPage } from '@/pages/ReportingPage'
 import { ReportsPage } from '@/pages/ReportsPage'
 import { StoredBotsPage } from '@/pages/StoredBotsPage'
+import { WalletCard } from '@/components/wallet/WalletCard'
 
 const TABS = [
   { id: 'bots', label: 'Bots' },
-  { id: 'reports', label: 'Analyses' },
+  { id: 'reporting', label: 'Reporting' },
+  { id: 'backtests', label: 'Backtests' },
   { id: 'guide', label: 'Mémo' },
 ] as const
 type Tab = (typeof TABS)[number]['id']
 
-// L'onglet est gardé dans l'URL (#reports) : un rechargement ou un lien partagé rouvre le même onglet
+// L'onglet est gardé dans l'URL (#reporting) : un rechargement ou un lien partagé rouvre le même onglet.
+// #reports est l'ancien nom de l'onglet Backtests, gardé pour les liens existants.
 function tabFromHash(): Tab {
-  return TABS.find(({ id }) => `#${id}` === window.location.hash)?.id ?? 'bots'
+  const hash = window.location.hash === '#reports' ? '#backtests' : window.location.hash
+  return TABS.find(({ id }) => `#${id}` === hash)?.id ?? 'bots'
 }
 
 function App() {
@@ -55,6 +59,7 @@ function App() {
       <main className="mx-auto max-w-6xl p-6 space-y-6">
         {tab === 'bots' && (
           <>
+            <WalletCard />
             <Memo title="Mémo paper trading">
               Lance un bot par crypto avec le curseur <strong>Paper trading</strong> activé : prix réels, ordres
               simulés. Le bot ne décide qu'une fois par jour, et le backtest ne fait que 3 à 4 achats par an : il peut
@@ -66,10 +71,10 @@ function App() {
             <RunningBotsPage />
             <NewBotForm />
             <StoredBotsPage />
-            <OrdersPage />
           </>
         )}
-        {tab === 'reports' && <ReportsPage />}
+        {tab === 'reporting' && <ReportingPage />}
+        {tab === 'backtests' && <ReportsPage />}
         {tab === 'guide' && <GuidePage />}
       </main>
     </div>

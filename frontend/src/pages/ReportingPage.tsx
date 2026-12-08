@@ -26,8 +26,8 @@ function money(value: number, quote: string): string {
 
 function Tile({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
-    <div className="rounded-lg border bg-card p-4">
-      <p className="text-xs text-muted-foreground">{label}</p>
+    <div className="rounded-lg border border-t-3 border-t-(--section) bg-card p-4">
+      <p className="text-xs font-medium tracking-wide text-(--section-ink) uppercase">{label}</p>
       <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
       {detail && <p className="mt-1 text-xs text-muted-foreground">{detail}</p>}
     </div>
@@ -225,9 +225,9 @@ export function ReportingPage() {
                           <span className="flex items-center gap-2 font-medium">
                             {bot.symbol}
                             {bot.running ? (
-                              <Badge>running</Badge>
+                              <Badge variant="running">running</Badge>
                             ) : bot.status === 'A' ? (
-                              <Badge variant="outline" title="Supprimé depuis l'interface, gardé pour ses ordres réels">
+                              <Badge variant="archived" title="Supprimé depuis l'interface, gardé pour ses ordres réels">
                                 archived
                               </Badge>
                             ) : (
@@ -346,7 +346,7 @@ export function ReportingPage() {
                         </TableCell>
                         <TableCell>
                           {order.status === 'EXECUTED' ? (
-                            <Badge variant="secondary">executed</Badge>
+                            <Badge variant="executed">executed</Badge>
                           ) : order.status === 'FAILED' ? (
                             <Badge variant="destructive">failed</Badge>
                           ) : (

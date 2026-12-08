@@ -106,7 +106,7 @@ export function StoredBotsPage() {
                     <TableCell className="whitespace-normal">{strategyLabel(bot.strategy)}</TableCell>
                     <TableCell>
                       {isRunning ? (
-                        <Badge>running</Badge>
+                        <Badge variant="running">running</Badge>
                       ) : bot.status === 'S' ? (
                         <Badge variant="outline">stopped</Badge>
                       ) : (

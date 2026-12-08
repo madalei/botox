@@ -21,12 +21,10 @@ run_entry_sized() en est la version exécutable par le bot : taille calculée un
 """
 from dataclasses import dataclass
 
-import numpy as np
 import pandas as pd
 
+from app.bots.strategies import indicators
 from tests.backtests.validation import BacktestRun, candle_dates
-
-DAYS_PER_YEAR = 365
 
 
 @dataclass(frozen=True)
@@ -50,32 +48,11 @@ class VolTrendConfig:
 
 
 def trend_signal(close: pd.Series, config: VolTrendConfig) -> pd.Series:
-    if config.signal == "sma":
-        signal = close > close.rolling(config.n).mean()
-    elif config.signal == "mom":
-        signal = close > close.shift(config.n)
-    elif config.signal == "donchian":
-        upper = close.shift(1).rolling(config.n).max()
-        lower = close.shift(1).rolling(config.m).min()
-        state, values = False, []
-        for price, high, low in zip(close, upper, lower):
-            if not state and not np.isnan(high) and price > high:
-                state = True
-            elif state and not np.isnan(low) and price < low:
-                state = False
-            values.append(state)
-        signal = pd.Series(values, index=close.index)
-    else:
-        raise ValueError(f"Unknown signal: {config.signal}")
-    return signal.astype(float)
+    return indicators.trend_signal(close, config.signal, config.n, config.m)
 
 
 def volatility_scale(close: pd.Series, config: VolTrendConfig) -> pd.Series:
-    """min(1, vol_cible / volatilité réalisée annualisée) ; 1 sans vol_cible ; 0 tant que la volatilité est inconnue."""
-    if not config.target_vol:
-        return pd.Series(1.0, index=close.index)
-    volatility = np.log(close).diff().rolling(config.vol_window).std() * np.sqrt(DAYS_PER_YEAR)
-    return (config.target_vol / volatility).clip(upper=1.0).fillna(0.0)
+    return indicators.volatility_scale(close, config.target_vol, config.vol_window)
 
 
 def target_exposure(close: pd.Series, config: VolTrendConfig) -> pd.Series:

@@ -5,6 +5,7 @@ from typing import Dict, List, Optional, Tuple
 
 from pydantic import BaseModel, PrivateAttr
 
+from app.bots.strategies.candles import split_forming_candle, to_ms
 from app.infrastructure.adapters.market_data_provider_interface import MarketDataProviderInterface
 from app.models.order import Order
 from app.services.logging import bot_logger
@@ -197,30 +198,15 @@ class MovingAverageCrossoverStrategy(BaseModel):
 
     @staticmethod
     def _to_ms(timestamp) -> Optional[int]:
-        """Timestamp d'une bougie en ms : int en backtest (CSV), pandas.Timestamp (UTC) en live."""
-        if timestamp is None:
-            return None
-        if isinstance(timestamp, (pandas.Timestamp, datetime)):
-            return pandas.Timestamp(timestamp).value // 1_000_000
-        return int(timestamp)
+        return to_ms(timestamp)
 
     @staticmethod
     def _now_ms() -> int:
         return int(datetime.now(timezone.utc).timestamp() * 1000)
 
     def _split_forming_candle(self, history_df: pandas.DataFrame) -> Tuple[pandas.DataFrame, Optional[pandas.Series]]:
-        """
-        Sépare la bougie en cours de formation des bougies closes.
-        En live, l'exchange renvoie aussi la bougie en cours : ses moyennes mobiles changent jusqu'à sa clôture,
-        un croisement peut y apparaître puis disparaître. Les signaux ne sont calculés que sur les bougies closes,
-        la bougie en cours ne sert qu'aux stops / take profit. En backtest, toutes les bougies sont closes.
-        """
-        if history_df.empty or 'timestamp' not in history_df.columns:
-            return history_df, None
-        candle_end_ms = self._to_ms(history_df['timestamp'].iloc[-1]) + pandas.Timedelta(self.timeframe) // pandas.Timedelta(milliseconds=1)
-        if candle_end_ms > self._now_ms():
-            return history_df.iloc[:-1].reset_index(drop=True), history_df.iloc[-1]
-        return history_df, None
+        """Bougies closes / bougie en cours (live seulement) : voir candles.split_forming_candle."""
+        return split_forming_candle(history_df, self.timeframe, self._now_ms())
 
     def _check_exits(self, row) -> Optional[Dict]:
         """Ferme la position si la bougie touche le stop loss / stop suiveur ou le take profit."""

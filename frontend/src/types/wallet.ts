@@ -10,6 +10,8 @@ export type WalletAsset = {
 export type Wallet = {
   taken_at: string
   quote: string
+  // Portefeuille Coinbase de la clé : les soldes sont les siens, pas ceux de tout le compte
+  portfolio: { uuid: string | null; name: string | null; type: string | null } | null
   total_value: number
   assets: WalletAsset[]
   unpriced: string[]

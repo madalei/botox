@@ -9,7 +9,9 @@ from app.infrastructure.adapters.exchange_factory import create_exchange
 from app.services.order_service import OrderService
 from app.bots.bot_manager import BotManager
 from app.infrastructure.adapters.database import upgrade_schema
+from app.repositories.order_repository import OrderRepository
 from app.repositories.wallet_repository import WalletRepository
+from app.services.fees import refresh_fees_periodically
 from app.services.wallet import record_wallet_periodically
 
 
@@ -39,10 +41,18 @@ async def lifespan(app: FastAPI):
             record_wallet_periodically(exchange, WalletRepository, applicationSettings.wallet_snapshot_interval)
         )
 
+    # Palier de frais Coinbase (taux des ordres simulés) et frais réels pas encore relus sur Coinbase
+    fees_task = None
+    if applicationSettings.fees_refresh_interval > 0:
+        fees_task = asyncio.create_task(
+            refresh_fees_periodically(exchange, OrderRepository, applicationSettings.fees_refresh_interval)
+        )
+
     yield  # Application runs here
 
-    if wallet_task:
-        wallet_task.cancel()
+    for task in (wallet_task, fees_task):
+        if task:
+            task.cancel()
 
     # Shutdown (cleanup)
     # e.g., close connections, stop bots gracefully

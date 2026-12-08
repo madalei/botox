@@ -3,6 +3,7 @@ from typing import Dict
 from app.bots.base import BaseBot, BotStatus
 from app.bots.bot_factory import build_bot_from_orm
 from app.infrastructure.adapters.database import SessionLocal
+from app.models.bot import ARCHIVED, RUNNING, STOPPED
 from app.repositories.bot_repository import BotRepository
 from app.services.logging import bot_logger
 
@@ -47,7 +48,7 @@ class BotManager:
         with SessionLocal() as db:
             repository = BotRepository(db)
             repository.get_bot_by_id(bot_id)  # ValueError si le bot n'existe pas
-            repository.update_status(bot_id, "S")
+            repository.update_status(bot_id, STOPPED)
         bot_logger.info("Bot stopped", extra={"bot_id": bot_id})
 
     async def restart_db_bot(self, bot_id: str):
@@ -57,10 +58,12 @@ class BotManager:
         with SessionLocal() as db: # the session is always closed when the with block exits
             repository = BotRepository(db)
             bot = repository.get_bot_by_id(bot_id)
+            if bot.status == ARCHIVED:
+                raise ValueError(f"Bot {bot_id} is archived (deleted from the interface), it cannot be restarted")
             # Build a BaseBot instance from the DB model (with its saved position)
             base_bot = build_bot_from_orm(bot)
             # Statut "R" et état sauvegardé : le bot sera relancé automatiquement au prochain démarrage du serveur
-            repository.update_status(bot_id, "R")
+            repository.update_status(bot_id, RUNNING)
             repository.update_state(bot_id, base_bot.strategy.get_state())
         # Register and Start it
         self.register_bot(base_bot)

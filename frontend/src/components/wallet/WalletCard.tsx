@@ -40,6 +40,11 @@ export function WalletCard() {
           <p className="text-3xl font-semibold tabular-nums">
             {formatAmount(data.total_value)} {data.quote}
           </p>
+          {data.portfolio?.name && (
+            <p className="mt-1 text-sm">
+              Portefeuille <span className="font-medium">{data.portfolio.name}</span>
+            </p>
+          )}
           <p className="mt-1 text-xs text-muted-foreground">mis à jour le {formatDateTime(data.taken_at)}</p>
           {data.unpriced.length > 0 && (
             <p className="mt-2 text-xs text-muted-foreground">Sans prix en {data.quote}, non comptés : {data.unpriced.join(', ')}</p>
@@ -91,7 +96,8 @@ export function WalletCard() {
       <CardHeader>
         <CardTitle>Solde du portefeuille</CardTitle>
         <CardDescription>
-          Compte Coinbase réel du backend {where}, valorisé au dernier prix. Les bots en paper trading n'y touchent pas.
+          Portefeuille Coinbase réel de la clé du backend {where} (pas tout le compte), valorisé au dernier prix. C'est
+          lui que les bots réels utilisent ; les bots en paper trading n'y touchent pas.
         </CardDescription>
       </CardHeader>
       <CardContent>{body}</CardContent>

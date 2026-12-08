@@ -3,16 +3,17 @@ import { useState } from 'react'
 import { LineChart } from '@/components/charts/LineChart'
 import { Memo } from '@/components/Memo'
 import { WalletHistoryCard } from '@/components/wallet/WalletHistoryCard'
+import { FeeSummaryCard } from '@/components/fees/FeeSummaryCard'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { apiGet } from '@/lib/api'
+import { API_URL, apiGet } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { formatAmount, formatDateTime, formatPct } from '@/lib/format'
 import { dailySeries } from '@/lib/series'
 import { strategyLabel } from '@/lib/strategies'
-import type { Reporting, ReportingMode, ReportingTotals } from '@/types/reporting'
+import type { FeeSource, Reporting, ReportingMode, ReportingOrder, ReportingTotals } from '@/types/reporting'
 
 const MODE_LABEL: Record<ReportingMode, string> = { paper: 'Simulé', real: 'Réel' }
 const num = 'text-right tabular-nums'
@@ -63,6 +64,28 @@ function Segmented<T extends string>({ options, value, onChange, label }: {
  * Résultats des bots à partir des ordres en base (GET /reporting) : totaux, gain réalisé cumulé, détail par bot,
  * historique des ordres. Simulé et réel, et les devises (EUR, USDT...), ne sont jamais mélangés.
  */
+const feeFormat = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+
+const FEE_HINT: Record<FeeSource, string> = {
+  real: 'Frais réellement payés, renvoyés par Coinbase',
+  estimated: 'Ordre simulé : frais estimés au taux du palier Coinbase',
+  pending: 'Frais réels pas encore renvoyés par Coinbase (relus toutes les 15 min) : estimés en attendant',
+  default: 'Ordre ancien, sans frais enregistrés : estimés au taux du palier Coinbase',
+}
+
+/** Frais d'un ordre : exact si payé, ≈ si estimé. */
+function Fee({ order }: { order: ReportingOrder }) {
+  if (order.fee === null || order.fee_source === null) return <span className="text-muted-foreground">—</span>
+  const exact = order.fee_source === 'real'
+  return (
+    <span title={FEE_HINT[order.fee_source]} className={cn(!exact && 'text-muted-foreground')}>
+      {exact ? '' : '≈ '}
+      {feeFormat.format(order.fee)} {order.fee_currency}
+      {order.fee_source === 'pending' && <span className="block text-xs">en attente</span>}
+    </span>
+  )
+}
+
 export function ReportingPage() {
   const { data, isPending, error } = useQuery({
     queryKey: ['reporting'],
@@ -91,6 +114,7 @@ export function ReportingPage() {
   return (
     <div className="space-y-6">
       <WalletHistoryCard />
+      <FeeSummaryCard />
       <div className="flex flex-wrap items-center gap-4">
         <Segmented
           label="Mode"
@@ -112,11 +136,11 @@ export function ReportingPage() {
         </Card>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <Tile
               label="Résultat réalisé"
               value={money(totals.realized_pnl, quote)}
-              detail="trades clôturés, net de frais estimés"
+              detail="trades clôturés, net de frais"
             />
             <Tile
               label="Résultat latent"
@@ -136,6 +160,17 @@ export function ReportingPage() {
               label="Bots actifs"
               value={`${totals.running_bots} / ${totals.bots}`}
               detail={`${totals.orders} ordre${totals.orders > 1 ? 's' : ''}${totals.failed_orders ? `, dont ${totals.failed_orders} en échec` : ''}`}
+            />
+            <Tile
+              label="Frais"
+              value={`${feeFormat.format(totals.fees)} ${quote}`}
+              detail={
+                mode === 'paper'
+                  ? `estimés au taux du compte (${formatAmount(data.fee_rate * 100)} %)`
+                  : totals.estimated_fees > 0
+                    ? `${feeFormat.format(totals.real_fees)} payés, ${feeFormat.format(totals.estimated_fees)} estimés`
+                    : 'réellement payés à Coinbase'
+              }
             />
           </div>
 
@@ -189,7 +224,15 @@ export function ReportingPage() {
                         <TableCell>
                           <span className="flex items-center gap-2 font-medium">
                             {bot.symbol}
-                            {bot.running ? <Badge>en cours</Badge> : <Badge variant="outline">arrêté</Badge>}
+                            {bot.running ? (
+                              <Badge>running</Badge>
+                            ) : bot.status === 'A' ? (
+                              <Badge variant="outline" title="Supprimé depuis l'interface, gardé pour ses ordres réels">
+                                archived
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline">stopped</Badge>
+                            )}
                           </span>
                           <span className="block font-mono text-xs text-muted-foreground">{bot.bot_id}</span>
                         </TableCell>
@@ -205,6 +248,11 @@ export function ReportingPage() {
                           {bot.trades ? money(bot.realized_pnl, quote) : '—'}
                           {bot.realized_pct !== null && (
                             <span className="block text-xs text-muted-foreground">{formatPct(bot.realized_pct)}</span>
+                          )}
+                          {bot.fees > 0 && (
+                            <span className="block text-xs text-muted-foreground">
+                              frais {feeFormat.format(bot.fees)} {quote}
+                            </span>
                           )}
                         </TableCell>
                         <TableCell className="tabular-nums">
@@ -248,12 +296,19 @@ export function ReportingPage() {
           </Card>
 
           <Card>
-            <CardHeader>
-              <CardTitle>Ordres passés</CardTitle>
-              <CardDescription>
-                {orders.length} ordre{orders.length > 1 ? 's' : ''} {mode === 'paper' ? 'simulés' : 'réels'} en {quote}, du
-                plus récent au plus ancien
-              </CardDescription>
+            <CardHeader className="flex flex-row items-start justify-between gap-4">
+              <div className="space-y-1.5">
+                <CardTitle>Ordres passés</CardTitle>
+                <CardDescription>
+                  {orders.length} ordre{orders.length > 1 ? 's' : ''} {mode === 'paper' ? 'simulés' : 'réels'} en {quote},
+                  du plus récent au plus ancien. Prix et montant exécutés quand Coinbase les a renvoyés.
+                </CardDescription>
+              </div>
+              <Button asChild variant="outline" size="sm">
+                <a href={`${API_URL}/orders/export.csv`} download>
+                  Exporter en CSV
+                </a>
+              </Button>
             </CardHeader>
             <CardContent>
               {orders.length === 0 ? (
@@ -268,6 +323,7 @@ export function ReportingPage() {
                       <TableHead className="text-right">Prix</TableHead>
                       <TableHead className="text-right">Quantité</TableHead>
                       <TableHead className="text-right">Montant</TableHead>
+                      <TableHead className="text-right">Frais</TableHead>
                       <TableHead>Statut</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -285,11 +341,14 @@ export function ReportingPage() {
                         <TableCell className={num}>
                           {formatAmount(order.value)} {order.quote}
                         </TableCell>
+                        <TableCell className={num}>
+                          <Fee order={order} />
+                        </TableCell>
                         <TableCell>
                           {order.status === 'EXECUTED' ? (
-                            <Badge variant="secondary">exécuté</Badge>
+                            <Badge variant="secondary">executed</Badge>
                           ) : order.status === 'FAILED' ? (
-                            <Badge variant="destructive">échec</Badge>
+                            <Badge variant="destructive">failed</Badge>
                           ) : (
                             <Badge variant="outline">{order.status.toLowerCase()}</Badge>
                           )}
@@ -305,10 +364,11 @@ export function ReportingPage() {
       )}
 
       <Memo title="Comment c'est calculé">
-        Chaque achat est associé à la vente suivante du même bot. Résultats <strong>nets de frais estimés</strong> (
-        {formatAmount(data.fee_rate * 100)} % par côté, le tarif Coinbase des ordres au marché) : les frais réellement
-        payés ne sont pas enregistrés. Le résultat latent est ce que rapporterait la vente des positions ouvertes au prix
-        actuel. Un ordre enregistré avant le suivi du mode prend le mode de son bot.
+        Chaque achat est associé à la vente suivante du même bot. Résultats <strong>nets de frais</strong> : pour un
+        ordre réel, les frais réellement payés, relus sur Coinbase après l'exécution ; pour un ordre simulé, une
+        estimation au taux des ordres au marché de ton palier Coinbase ({formatAmount(data.fee_rate * 100)} % par côté).
+        Les montants précédés de ≈ sont estimés. Le résultat latent est ce que rapporterait la vente des positions
+        ouvertes au prix actuel. Un ordre enregistré avant le suivi du mode prend le mode de son bot.
       </Memo>
     </div>
   )

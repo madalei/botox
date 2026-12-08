@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.bots.bot_manager import BotManager
 from app.infrastructure.adapters.database import get_db
+from app.models.bot import ARCHIVED
 from app.repositories.bot_repository import BotRepository
 from typing import List, Dict, Any
 
@@ -46,9 +47,11 @@ def get_bot_manager(request: Request):
 @router.get("/bots", response_model=List[StoredBot])
 def get_bots(bot_repository: BotRepository = Depends(bot_repository_singleton)):
     """
-    Returns all bots from DB, the most recent first
+    Returns all bots from DB, the most recent first (archived ones excluded: deleted from the interface, kept only
+    for their real orders)
     """
-    return sorted(bot_repository.get_all_bots(), key=lambda bot: bot.created_at, reverse=True)
+    bots = [bot for bot in bot_repository.get_all_bots() if bot.status != ARCHIVED]
+    return sorted(bots, key=lambda bot: bot.created_at, reverse=True)
 
 @router.get("/bots/running", response_model=List[RunningBot])
 def get_running_bots(bot_manager: BotManager = Depends(get_bot_manager)):

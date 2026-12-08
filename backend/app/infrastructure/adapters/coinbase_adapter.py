@@ -8,6 +8,11 @@ from app.infrastructure.adapters.market_data_provider_interface import MarketDat
 from app.services.logging import bot_logger
 
 
+# Soldes de l'API Advanced Trade (v3), limités au portefeuille de la clé. Par défaut ccxt lit l'API v2 de l'app
+# Coinbase, qui additionne tous les portefeuilles du compte : un bot dimensionnerait ses achats sur tout le compte.
+PORTFOLIO_BALANCE = {"v3": True}
+
+
 class CoinbaseAdapter(MarketDataProviderInterface):
     """
     Coinbase Advanced Trade adapter (via ccxt).
@@ -96,12 +101,15 @@ class CoinbaseAdapter(MarketDataProviderInterface):
         """
         if self.paper_trading:
             return None
-        balance = await self.client.fetch_balance()
+        balance = await self.client.fetch_balance(PORTFOLIO_BALANCE)
         return float(balance.get("free", {}).get(currency) or 0.0)
 
     async def get_balances(self) -> dict[str, dict[str, float]]:
-        """Soldes non nuls du compte, ex. {"EUR": {"total": 120.0, "free": 100.0}}. Lecture seule, même en paper trading."""
-        balance = await self.client.fetch_balance()
+        """
+        Soldes non nuls du portefeuille de la clé, ex. {"EUR": {"total": 120.0, "free": 100.0}}.
+        Lecture seule, même en paper trading.
+        """
+        balance = await self.client.fetch_balance(PORTFOLIO_BALANCE)
         totals = balance.get("total") or {}
         free = balance.get("free") or {}
         return {
@@ -109,6 +117,31 @@ class CoinbaseAdapter(MarketDataProviderInterface):
             for currency, total in totals.items()
             if total
         }
+
+    async def get_portfolio(self) -> dict:
+        """
+        Portefeuille Coinbase auquel la clé est rattachée (choisi à la création de la clé) : {uuid, name, type}.
+        Les soldes lus et les ordres passés avec la clé sont ceux de ce portefeuille.
+        """
+        permissions = await self.client.v3PrivateGetBrokerageKeyPermissions()
+        uuid = permissions.get("portfolio_uuid")
+        portfolio = {"uuid": uuid, "name": None, "type": permissions.get("portfolio_type")}
+        try:
+            listed = await self.client.v3PrivateGetBrokeragePortfolios()
+            match = next((p for p in listed.get("portfolios", []) if p.get("uuid") == uuid), None)
+            if match:
+                portfolio["name"] = match.get("name")
+        except Exception as e:
+            bot_logger.warning(f"Coinbase: cannot list portfolios: {e}")
+        return portfolio
+
+    async def get_order(self, order_id: str, symbol: str) -> dict:
+        """Ordre passé sur l'exchange (statut, quantité et prix moyen exécutés, frais). Lecture seule."""
+        return await self.client.fetch_order(order_id, symbol)
+
+    async def get_fee_summary(self) -> dict:
+        """Résumé des frais du compte (palier, taux maker / taker, volume et frais cumulés). Lecture seule."""
+        return await self.client.v3PrivateGetBrokerageTransactionSummary({"product_type": "SPOT"})
 
     async def fetch_ohlcv(self, symbol: str, timeframe: str = "1m", since: int | None = None, limit: int = 30):
         """

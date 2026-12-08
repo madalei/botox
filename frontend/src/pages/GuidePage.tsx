@@ -36,10 +36,13 @@ const API_ROUTES = [
   ['GET', '/bots/running', 'Bots actifs, avec leur mode et leur position'],
   ['GET', '/bots', 'Tous les bots enregistrés en base, arrêtés compris'],
   ['POST', '/bots/{id}/stop', 'Arrêter un bot (sa position n’est pas vendue)'],
+  ['DELETE', '/bots/{id}', 'Supprimer un bot arrêté (archivé s’il a passé de vrais ordres)'],
   ['POST', '/bots/{id}/restart', 'Relancer un bot arrêté, avec sa position'],
   ['GET', '/orders', 'Ordres passés, simulés ou réels (champ paper)'],
   ['GET', '/wallet', 'Solde actuel du compte Coinbase, valorisé en EUR (onglet Bots)'],
   ['GET', '/wallet/history', 'Valeur du portefeuille relevée toutes les heures (onglet Reporting)'],
+  ['GET', '/fees/summary', 'Palier et taux de frais du compte Coinbase (onglet Reporting)'],
+  ['GET', '/orders/export.csv', 'Tous les ordres avec prix exécuté et frais, en CSV'],
   ['GET', '/reporting', 'Résultats des bots et ordres, par mode et par devise (onglet Reporting)'],
   ['GET', '/reports', 'Rapports des backtests (onglet Backtests)'],
 ] as const
@@ -202,12 +205,13 @@ export function GuidePage() {
             </dd>
             <dt className="font-medium">Bots</dt>
             <dd className="text-muted-foreground">
-              Le solde du compte Coinbase réel, les bots actifs (mode, position en cours, paramètres, bouton Arrêter), le lancement d'un bot, tous les bots
-              en base (arrêtés compris, bouton Relancer).
+              Le solde du compte Coinbase réel, les bots actifs (mode, position en cours, paramètres, bouton Stop), le lancement d'un bot, tous les bots
+              en base (arrêtés compris, boutons Restart et Delete). Statuts : running, stopped, not loaded (en cours en
+              base mais pas relancé au démarrage), archived.
             </dd>
             <dt className="font-medium">Reporting</dt>
             <dd className="text-muted-foreground">
-              L'évolution de la valeur du compte Coinbase, puis les résultats des bots, simulés ou réels (jamais mélangés) : gain réalisé net de frais estimés, positions
+              L'évolution de la valeur du compte Coinbase, ton palier de frais Coinbase, puis les résultats des bots, simulés ou réels (jamais mélangés) : gain réalisé net de frais (payés, ou estimés pour les ordres simulés), frais de chaque ordre et export CSV, positions
               ouvertes au prix actuel, courbe du gain cumulé, détail par bot et historique des ordres.
             </dd>
             <dt className="font-medium">Backtests</dt>

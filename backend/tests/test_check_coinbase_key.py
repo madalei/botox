@@ -70,6 +70,7 @@ async def test_run_reads_only_and_never_places_orders(monkeypatch, capsys):
         adapter.client.v3PrivateGetBrokerageKeyPermissions = AsyncMock(
             return_value={"can_view": True, "can_trade": False, "can_transfer": False, "portfolio_type": "DEFAULT"})
         adapter.get_balances = AsyncMock(return_value={"EUR": {"total": 100.0, "free": 100.0}})
+        adapter.get_portfolio = AsyncMock(return_value={"uuid": "e517", "name": "botox-wallet", "type": "CONSUMER"})
         adapter.get_price = AsyncMock(return_value=60000.0)
         adapter.close = AsyncMock()
         created["adapter"] = adapter
@@ -85,6 +86,14 @@ async def test_run_reads_only_and_never_places_orders(monkeypatch, capsys):
     adapter.close.assert_awaited_once()
     out = capsys.readouterr().out
     assert "100.00 EUR" in out and "Clé utilisable" in out and "MHcCAQEEI" not in out
+    assert "botox-wallet" in out
+
+
+def test_key_must_target_the_expected_portfolio():
+    assert check.check_portfolio({"name": "botox-wallet"}, None) is None
+    assert check.check_portfolio({"name": "Botox-Wallet"}, "botox-wallet") is None
+    assert "Primary" in check.check_portfolio({"name": "Primary"}, "botox-wallet")
+    assert "?" in check.check_portfolio(None, "botox-wallet")
 
 
 @pytest.mark.asyncio

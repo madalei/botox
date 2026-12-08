@@ -8,6 +8,7 @@ from app.infrastructure.adapters.database import get_db
 from app.repositories.bot_repository import BotRepository
 from app.repositories.order_repository import OrderRepository
 from app.services.logging import bot_logger
+from app.services.fees import current_taker_rate
 from app.services.reporting import build_report
 
 router = APIRouter()
@@ -45,4 +46,5 @@ async def get_reporting(request: Request, db: Session = Depends(get_db)):
     exchange = getattr(request.app.state, "exchange", None)
     prices = await current_prices(exchange, symbols) if exchange and symbols else {}
 
-    return build_report(bots, orders, running_ids, prices, applicationSettings.sandbox_mode)
+    # Frais non enregistrés (ordres anciens, ou pas encore relus sur Coinbase) : estimés au taux taker du compte
+    return build_report(bots, orders, running_ids, prices, applicationSettings.sandbox_mode, current_taker_rate())

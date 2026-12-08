@@ -53,3 +53,12 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
   }
   return response.json() as Promise<T>
 }
+
+export async function apiDelete<T>(path: string): Promise<T> {
+  const response = await fetch(`${API_URL}${path}`, { method: 'DELETE' })
+  if (!response.ok) {
+    const detail = await response.text()
+    throw new ApiError(`DELETE ${path} failed: ${response.status} ${detail || response.statusText}`, response.status)
+  }
+  return response.json() as Promise<T>
+}

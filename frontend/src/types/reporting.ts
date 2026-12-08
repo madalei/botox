@@ -12,6 +12,9 @@ export type ReportingTotals = {
   failed_orders: number
   orders: number
   unpriced_positions: number
+  fees: number // frais des ordres exécutés : payés + estimés
+  real_fees: number // réellement payés (relus sur Coinbase)
+  estimated_fees: number // ordres simulés, anciens ou pas encore relus
 }
 
 export type OpenPosition = {
@@ -37,6 +40,7 @@ export type ReportingBot = {
   wins: number
   realized_pnl: number
   realized_pct: number | null
+  fees: number
   open_position: OpenPosition | null
   orders: number
   failed_orders: number
@@ -52,11 +56,18 @@ export type ReportingOrder = {
   side: 'BUY' | 'SELL'
   price: number
   amount: number
-  value: number
+  value: number // prix × quantité exécutés (ceux du signal si l'exécution n'est pas connue)
+  fee: number | null // null : ordre non exécuté
+  fee_currency: string
+  // real : payés (Coinbase) · estimated : ordre simulé · pending : réel, pas encore relu · default : ancien ordre
+  fee_source: FeeSource | null
+  exchange_order_id: string | null
   status: string
   created_at: string
   paper: boolean
 }
+
+export type FeeSource = 'real' | 'estimated' | 'pending' | 'default'
 
 export type PnlPoint = { date: string; cumulative_pnl: number; bot_id: string }
 

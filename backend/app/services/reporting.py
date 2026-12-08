@@ -2,8 +2,10 @@
 Reporting des bots (GET /reporting, onglet Reporting du frontend) : résultats des trades à partir des ordres en base.
 
 Pour chaque bot, les ordres exécutés sont pris dans l'ordre : un BUY ouvre une position, le SELL suivant la ferme
-(trade clôturé). Un BUY sans SELL est la position ouverte, valorisée au prix actuel. Résultats nets des frais
-estimés (taker Coinbase, par côté) : les ordres ne gardent pas les frais réellement payés.
+(trade clôturé). Un BUY sans SELL est la position ouverte, valorisée au prix actuel. Résultats nets de frais :
+les frais enregistrés sur l'ordre (réellement payés, ou estimés pour un ordre simulé, voir app/services/fees.py),
+sinon (ordre ancien, ou frais réels pas encore relus sur Coinbase) une estimation au taux taker `fee_rate`. Les prix
+et quantités sont ceux réellement exécutés quand ils sont connus.
 Simulé et réel ne sont jamais additionnés, ni des devises différentes (EUR, USDT...) : les totaux et la courbe
 de gain sont par mode puis par devise de cotation.
 """
@@ -12,7 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Iterable, Optional
 
-FEE_RATE = 0.006  # Coinbase Advanced Trade, taker, par côté (estimation, même valeur que les backtests)
+FEE_RATE = 0.006  # taux taker par défaut, par côté (même valeur que les backtests) ; GET /reporting passe celui du compte
 MODES = ("paper", "real")
 
 
@@ -24,6 +26,7 @@ class ClosedTrade:
     buy_price: float
     sell_price: float
     amount: float
+    fees: float
     pnl: float
     pnl_pct: float
 
@@ -42,6 +45,28 @@ def trade_pnl(buy_value: float, sell_value: float, fee_rate: float) -> float:
     return sell_value * (1 - fee_rate) - buy_value * (1 + fee_rate)
 
 
+def order_fill(order) -> tuple[float, float]:
+    """(prix, quantité) réellement exécutés s'ils sont connus, sinon ceux de l'ordre (calculés au signal)."""
+    price = getattr(order, "executed_price", None)
+    amount = getattr(order, "filled_amount", None)
+    return (float(price if price is not None else order.price),
+            float(amount if amount is not None else order.amount))
+
+
+def order_fee(order, value: float, fee_rate: float) -> tuple[float, str]:
+    """
+    (frais, origine) d'un ordre exécuté :
+    - "real" : payés, relus sur Coinbase ;  "estimated" : ordre simulé, estimés à l'exécution au taux du compte ;
+    - "pending" : ordre réel dont Coinbase n'a pas encore renvoyé les frais, estimés en attendant ;
+    - "default" : ordre ancien, sans frais enregistrés, estimés à fee_rate.
+    """
+    fee = getattr(order, "fee", None)
+    if fee is not None:
+        return float(fee), "estimated" if getattr(order, "fee_estimated", None) else "real"
+    source = "pending" if getattr(order, "exchange_order_id", None) else "default"
+    return value * fee_rate, source
+
+
 def pair_trades(bot_id: str, orders: Iterable, fee_rate: float) -> tuple[list[ClosedTrade], Optional[object], int]:
     """
     Ordres exécutés d'un bot → (trades clôturés, BUY encore ouvert ou None, ventes sans achat).
@@ -57,16 +82,19 @@ def pair_trades(bot_id: str, orders: Iterable, fee_rate: float) -> tuple[list[Cl
             if open_buy is None:
                 orphan_sells += 1
                 continue
-            buy_value = float(open_buy.amount) * float(open_buy.price)
-            sell_value = float(order.amount) * float(order.price)
-            pnl = trade_pnl(buy_value, sell_value, fee_rate)
+            buy_price, buy_amount = order_fill(open_buy)
+            sell_price, sell_amount = order_fill(order)
+            buy_value, sell_value = buy_price * buy_amount, sell_price * sell_amount
+            fees = order_fee(open_buy, buy_value, fee_rate)[0] + order_fee(order, sell_value, fee_rate)[0]
+            pnl = sell_value - buy_value - fees
             trades.append(ClosedTrade(
                 bot_id=bot_id,
                 buy_at=open_buy.created_at,
                 sell_at=order.created_at,
-                buy_price=float(open_buy.price),
-                sell_price=float(order.price),
-                amount=float(order.amount),
+                buy_price=buy_price,
+                sell_price=sell_price,
+                amount=sell_amount,
+                fees=fees,
                 pnl=pnl,
                 pnl_pct=pnl / buy_value * 100 if buy_value else 0.0,
             ))
@@ -95,6 +123,7 @@ def build_report(
     totals = {mode: defaultdict(lambda: {
         "realized_pnl": 0.0, "unrealized_pnl": 0.0, "trades": 0, "wins": 0, "bots": 0, "running_bots": 0,
         "open_positions": 0, "failed_orders": 0, "orders": 0, "unpriced_positions": 0,
+        "fees": 0.0, "real_fees": 0.0, "estimated_fees": 0.0,  # frais des ordres exécutés : total, payés, estimés
     }) for mode in MODES}
 
     for bot in sorted(bots, key=lambda b: b.created_at, reverse=True):
@@ -109,11 +138,13 @@ def build_report(
 
         open_position = None
         if open_buy is not None:
-            amount, entry_price = float(open_buy.amount), float(open_buy.price)
+            entry_price, amount = order_fill(open_buy)
+            buy_fee = order_fee(open_buy, amount * entry_price, fee_rate)[0]
             current_price = prices.get(symbol)
             unrealized = None
             if current_price is not None:
-                unrealized = trade_pnl(amount * entry_price, amount * current_price, fee_rate)
+                # Vente au prix actuel, frais de vente estimés au taux du compte
+                unrealized = amount * current_price * (1 - fee_rate) - amount * entry_price - buy_fee
                 total["unrealized_pnl"] += unrealized
             else:
                 total["unpriced_positions"] += 1
@@ -131,6 +162,17 @@ def build_report(
         realized = sum(t.pnl for t in trades)
         invested = sum(t.amount * t.buy_price for t in trades)
         failed = sum(o.status == "FAILED" for o in bot_orders)
+        bot_fees = 0.0
+        order_details = {}
+        for order in bot_orders:
+            price, amount = order_fill(order)
+            fee, fee_source = (None, None)
+            if order.status == "EXECUTED":
+                fee, fee_source = order_fee(order, price * amount, fee_rate)
+                bot_fees += fee
+                total["fees"] += fee
+                total["real_fees" if fee_source == "real" else "estimated_fees"] += fee
+            order_details[order.id] = (price, amount, fee, fee_source)
         running = bot.id in running_ids
         total["realized_pnl"] += realized
         total["trades"] += len(trades)
@@ -153,6 +195,7 @@ def build_report(
             "wins": sum(t.pnl > 0 for t in trades),
             "realized_pnl": realized,
             "realized_pct": realized / invested * 100 if invested else None,
+            "fees": bot_fees,
             "open_position": open_position,
             "orders": len(bot_orders),
             "failed_orders": failed,
@@ -161,15 +204,20 @@ def build_report(
         })
 
         for order in bot_orders:
+            price, amount, fee, fee_source = order_details[order.id]
             order_rows.append({
                 "id": str(order.id),
                 "bot_id": bot.id,
                 "symbol": order.symbol,
                 "quote": quote,
                 "side": order.side,
-                "price": float(order.price),
-                "amount": float(order.amount),
-                "value": float(order.price) * float(order.amount),
+                "price": price,  # prix exécuté s'il est connu, sinon celui du signal
+                "amount": amount,
+                "value": price * amount,
+                "fee": fee,
+                "fee_currency": getattr(order, "fee_currency", None) or quote,
+                "fee_source": fee_source,  # real | estimated | pending | default, None si non exécuté
+                "exchange_order_id": getattr(order, "exchange_order_id", None),
                 "status": order.status,
                 "created_at": order.created_at,
                 "paper": order_is_paper(order, paper),

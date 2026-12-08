@@ -12,7 +12,7 @@ from app.infrastructure.adapters.database import get_db
 from app.repositories.wallet_repository import WalletRepository
 from app.services.wallet import read_wallet, record_wallet, record_wallet_periodically
 
-PRICES = {"BTC/EUR": 60000.0, "ETH/EUR": 2000.0}
+PRICES = {"BTC/EUR": 60000.0, "ETH/EUR": 2000.0, "EURC/USDC": 1.16, "USDC/EUR": 0.86}
 
 
 def fake_exchange(balances):
@@ -68,6 +68,16 @@ async def test_periodic_recording_survives_exchange_errors():
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
+
+
+@pytest.mark.asyncio
+async def test_currency_without_eur_pair_is_valued_through_usdc():
+    wallet = await read_wallet(fake_exchange({"EURC": {"total": 10.0, "free": 10.0}}))
+
+    [eurc] = wallet["assets"]
+    assert eurc["price"] == pytest.approx(1.16 * 0.86)
+    assert wallet["total_value"] == pytest.approx(10 * 1.16 * 0.86)
+    assert wallet["unpriced"] == []
 
 
 def client_with(exchange, db=None):

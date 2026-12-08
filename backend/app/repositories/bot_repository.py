@@ -17,7 +17,13 @@ class BotRepository:
             id=bot.bot_id,
             strategy=bot.strategy.name,
             # check_interval est un paramètre du bot, pas de la stratégie : on le garde dans params pour le redémarrage
-            params={**bot.strategy.model_dump(), "check_interval": bot.check_interval},
+            # Idem paper_trading et capital (capital fictif du paper trading)
+            params={
+                **bot.strategy.model_dump(),
+                "check_interval": bot.check_interval,
+                "paper_trading": bot.paper_trading,
+                "capital": bot.capital,
+            },
             status="R",
             state=bot.strategy.get_state(),
         )

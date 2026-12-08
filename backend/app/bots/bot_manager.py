@@ -97,6 +97,10 @@ class BotManager:
                 "status": bot.status,
                 "strategy": bot.strategy.__class__.__name__,
                 "params": bot.strategy.model_dump(),  # only public fields
+                "paper_trading": bot.paper_trading,
+                "capital": bot.capital,
+                "check_interval": bot.check_interval,
+                "state": bot.strategy.get_state(),  # position en cours
             }
             for bot in self._bots.values()
         ]

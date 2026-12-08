@@ -25,7 +25,7 @@ export function OrdersPage() {
         <Card>
             <CardHeader>
                 <CardTitle>Orders</CardTitle>
-                <CardDescription>Orders currently in the system (refreshed every 30s)</CardDescription>
+                <CardDescription>Orders currently in the system (refreshed every 30s). « simulé » : ordre de paper trading, jamais envoyé à Coinbase ; « — » : ordre d'avant cette colonne.</CardDescription>
             </CardHeader>
             <CardContent>
                 {isPending && <p className="text-muted-foreground">Loading…</p>}
@@ -41,6 +41,7 @@ export function OrdersPage() {
                                 <TableHead>Price</TableHead>
                                 <TableHead>Quantity</TableHead>
                                 <TableHead>Status</TableHead>
+                                <TableHead>Mode</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -53,6 +54,11 @@ export function OrdersPage() {
                                     <TableCell>{order.amount}</TableCell>
                                     <TableCell>
                                         <Badge variant={order.status === 'EXECUTED' ? 'default' : 'secondary'}>{order.status}</Badge>
+                                    </TableCell>
+                                    <TableCell>
+                                        {order.paper === true && <Badge variant="secondary">simulé</Badge>}
+                                        {order.paper === false && <Badge variant="destructive">réel</Badge>}
+                                        {order.paper == null && <span className="text-xs text-muted-foreground">—</span>}
                                     </TableCell>
                                 </TableRow>
                             ))}

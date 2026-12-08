@@ -1,3 +1,4 @@
+from app.config import applicationSettings
 from app.repositories.order_repository import OrderRepository
 from app.services.logging import bot_logger
 from enum import Enum
@@ -10,11 +11,15 @@ class BotStatus(str, Enum):
     STOPPED = "stopped"
 
 class BaseBot:
-    def __init__(self, bot_id: str, strategy, capital: float = 1000.0, check_interval: int = 900, save_state=None):
+    def __init__(self, bot_id: str, strategy, capital: float = 1000.0, check_interval: int = 900, save_state=None,
+                 paper_trading: bool = False):
         self.bot_id = bot_id
         self.strategy = strategy
-        # Capital de secours : utilisé seulement quand le solde réel n'est pas disponible (paper trading, erreur API)
+        # Capital fictif du paper trading, et capital de secours d'un bot réel quand le solde n'est pas disponible (erreur API)
         self.capital = capital
+        # Paper trading : ordres simulés (jamais envoyés à l'exchange) et taille calculée sur le capital fictif,
+        # même si le serveur est en mode réel. Fixé à la création du bot et sauvegardé avec lui.
+        self.paper_trading = paper_trading
         # save_state(bot_id, state) : sauvegarde l'état de la position en base (branché par BotManager)
         self.save_state = save_state
         # Todo here maybe some other customisable params
@@ -28,6 +33,8 @@ class BaseBot:
         Repli sur self.capital en paper trading ou si l'appel échoue : une vente (stop) ne doit jamais être bloquée
         par une erreur de solde, et un achat trop gros pour le solde réel échoue simplement côté exchange.
         """
+        if self.paper_trading:
+            return self.capital
         quote_currency = self.strategy.symbol.split("/")[1]
         try:
             balance = await exchange.get_free_balance(quote_currency)
@@ -61,12 +68,14 @@ class BaseBot:
             )
 
             order_signal.bot_id = self.bot_id
+            # Ordre sans argent réel : bot en paper trading, ou serveur en mode sandbox (USE_SANDBOX=True)
+            order_signal.paper = self.paper_trading or applicationSettings.sandbox_mode
 
             # Persist order to DB
             db_order = await order_service.create_order(order_signal)
 
-            # Execute order via exchange
-            executed_order = await order_service.execute_order(db_order.id)
+            # Execute order via exchange (simulated for a paper trading bot)
+            executed_order = await order_service.execute_order(db_order.id, paper=self.paper_trading)
 
             if executed_order is None or executed_order.status == "FAILED":
                 bot_logger.error(

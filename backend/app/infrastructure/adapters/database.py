@@ -33,3 +33,4 @@ def upgrade_schema(target_engine=None):
     """
     with (target_engine or engine).begin() as connection:
         connection.execute(text("ALTER TABLE bots ADD COLUMN IF NOT EXISTS state JSONB"))
+        connection.execute(text("ALTER TABLE orders ADD COLUMN IF NOT EXISTS paper BOOLEAN"))

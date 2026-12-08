@@ -1,5 +1,7 @@
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, FastAPI, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from app.bots.bot_manager import BotManager
@@ -14,6 +16,22 @@ class RunningBot(BaseModel):
     status: str
     strategy: str
     params: Dict[str, Any]
+    paper_trading: bool  # ordres simulés, jamais envoyés à l'exchange
+    capital: float  # capital fictif du paper trading
+    check_interval: int
+    state: Dict[str, Any]  # position en cours (is_position_open, entry_price, position_size...)
+
+class StoredBot(BaseModel):
+    """Bot enregistré en base, en cours ("R") ou arrêté ("S")."""
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    strategy: str
+    status: str
+    params: Dict[str, Any]
+    state: Dict[str, Any] | None  # None : bot créé avant la sauvegarde de la position, pas relancé au démarrage
+    created_at: datetime
+
 
 # Create a singleton dependency for the OrderRepository
 def bot_repository_singleton(db: Session = Depends(get_db)) -> BotRepository:
@@ -22,12 +40,12 @@ def bot_repository_singleton(db: Session = Depends(get_db)) -> BotRepository:
 def get_bot_manager(request: Request):
     return request.app.state.bot_manager
 
-@router.get("/bots")
+@router.get("/bots", response_model=List[StoredBot])
 def get_bots(bot_repository: BotRepository = Depends(bot_repository_singleton)):
     """
-    Returns all bots from DB
+    Returns all bots from DB, the most recent first
     """
-    return bot_repository.get_all_bots()
+    return sorted(bot_repository.get_all_bots(), key=lambda bot: bot.created_at, reverse=True)
 
 @router.get("/bots/running", response_model=List[RunningBot])
 def get_running_bots(bot_manager: BotManager = Depends(get_bot_manager)):

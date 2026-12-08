@@ -26,16 +26,25 @@ class OrderService:
         self.repository.close()
         return db_order
 
-    async def execute_order(self, order_id) -> Order:
+    async def execute_order(self, order_id, paper: bool = False) -> Order:
         """
         Execute an order if a broker is configured.
+        paper=True (bot en paper trading) : l'ordre est seulement simulé, rien n'est envoyé à l'exchange.
         """
 
         order = self.repository.get_order_by_id(order_id)
+        updated_order = order
 
         bot_logger.info(f"Executing order {order.side} {order.amount} {order.symbol}")
 
-        if self.exchange:
+        if paper:
+            bot_logger.info(
+                f"PAPER {order.side} | {order.symbol} | amount={order.amount} | price={order.price} | simulated, not sent"
+            )
+            updated_order = self.repository.update_order(
+                id=order.id, updates={"status": "EXECUTED", "executed_at": datetime.now()}
+            )
+        elif self.exchange:
             status = "EXECUTED"
             try:
                 if order.side == "BUY":

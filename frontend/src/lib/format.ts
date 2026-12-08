@@ -1,3 +1,10 @@
+const amount = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 })
+
+/** 1 234,5 */
+export function formatAmount(value: number): string {
+  return amount.format(value)
+}
+
 const percent = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1, minimumFractionDigits: 1, signDisplay: 'exceptZero' })
 
 /** +12,3 % */

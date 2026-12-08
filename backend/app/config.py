@@ -40,9 +40,9 @@ class Settings(BaseSettings):
     def coinbase_keys(self) -> APIKeyPair:
         """
         Coinbase Developer Platform (CDP) API key, created at https://portal.cdp.coinbase.com/access/api
-        (choose the ECDSA signature algorithm, Ed25519 is not supported by Advanced Trade).
+        Ed25519 (recommended, the private key is one base64 line) and ECDSA (PEM) both work with ccxt >= 4.5.
         Coinbase has no testnet: in sandbox mode the same key is used, but orders are only simulated (paper trading).
-        The private key is multi-line, in .env store it on one line with "\\n" separators.
+        An ECDSA private key is multi-line: in .env store it on one line with "\\n" separators.
         """
         return APIKeyPair(
             api_key=os.getenv("COINBASE_API_KEY_NAME", ""),

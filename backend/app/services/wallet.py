@@ -11,6 +11,8 @@ from datetime import datetime, timezone
 from app.services.logging import bot_logger
 
 QUOTE = "EUR"
+# Devise intermédiaire quand une devise n'a pas de paire directe avec QUOTE
+BRIDGE = "USDC"
 
 
 async def read_wallet(exchange, quote: str = QUOTE) -> dict:
@@ -22,8 +24,15 @@ async def read_wallet(exchange, quote: str = QUOTE) -> dict:
             return 1.0
         try:
             return float(await exchange.get_price(f"{currency}/{quote}"))
-        except Exception as e:
-            bot_logger.warning(f"Wallet: no {currency}/{quote} price: {e}")
+        except Exception as direct_error:
+            # Pas de paire directe (ex. EURC/EUR n'existe pas sur Coinbase) : via USDC, <devise>/USDC × USDC/<quote>
+            if currency != BRIDGE:
+                try:
+                    to_bridge = float(await exchange.get_price(f"{currency}/{BRIDGE}"))
+                    return to_bridge * float(await exchange.get_price(f"{BRIDGE}/{quote}"))
+                except Exception:
+                    pass
+            bot_logger.warning(f"Wallet: no {currency}/{quote} price: {direct_error}")
             return None
 
     currencies = sorted(balances)

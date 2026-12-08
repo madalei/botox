@@ -116,6 +116,41 @@ When nginx receives https://46.224.199.1/botox/docs, it strips /botox/ and forwa
   With root_path=/botox:                                                                
   FastAPI → renders Swagger, Swagger fetches /botox/openapi.json ← correct, 200    
 
+### Coinbase API key
+
+Created on the Coinbase Developer Platform (https://portal.cdp.coinbase.com, API keys → Secret API keys), signed in
+with the Coinbase account that holds the funds. Use two keys:
+
+| Key | Permissions | IP allowlist | Where |
+|---|---|---|---|
+| local | **View** only: the local backend can read the balance but never place a real order | none (home IP changes) | `backend/.env` |
+| server | **View + Trade** | the server IP | root `.env` of the server (read by docker compose) |
+
+Never enable **Transfer** (withdrawals). Signature algorithm: **Ed25519** (tested; ECDSA also works). Check that the
+**View** permission is ticked: a key without it is accepted but every call fails with `Missing required scopes`.
+The private key is shown once: keep the downloaded JSON (`id` / `name` and `privateKey` fields) in a password
+manager, never in git.
+
+In the `.env` file:
+
+```
+# Ed25519: key id and one-line base64 private key
+COINBASE_API_KEY_NAME=<key id, e.g. 3c0f6a52-...>
+COINBASE_API_PRIVATE_KEY=<base64 private key ending with ==>
+# ECDSA: key name and PEM private key on one line with \n separators
+# COINBASE_API_KEY_NAME=organizations/<org id>/apiKeys/<key id>
+# COINBASE_API_PRIVATE_KEY="-----BEGIN EC PRIVATE KEY-----\nMHc...\n-----END EC PRIVATE KEY-----\n"
+```
+
+Currencies without a EUR pair (e.g. EURC) are valued through USDC in the wallet.
+
+Check the key without placing any order (key format, permissions, balance, BTC/EUR price):
+
+```
+cd backend && python scripts/check_coinbase_key.py                                   # local key
+docker compose exec backend python scripts/check_coinbase_key.py --role server       # on the server
+```
+
 
 ### About Heztner server:
 

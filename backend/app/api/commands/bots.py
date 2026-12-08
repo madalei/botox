@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from aiohttp import payload
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
@@ -7,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.bots.base import BaseBot
 from app.bots.strategies.moving_average_crossover import MovingAverageCrossoverStrategy
+from app.bots.strategies.trend_volatility import TrendVolatilityStrategy
 from app.infrastructure.adapters.database import get_db
 from app.repositories.bot_repository import BotRepository
 
@@ -39,6 +41,22 @@ class StrategyParams(BaseModel):
     buy_while_trend: bool = Field(default=False, description="Buy on any candle where short MA > long MA, not only on the crossover")
     exit_on_crossover: bool = Field(default=True, description="Sell when the short MA crosses below the long MA")
 
+# Défaut = Donchian 55/20, taille réduite au-delà de 40 % de volatilité annualisée : la famille de signaux la plus
+# régulière du walk-forward BTC/ETH/SOL 2021-2026 (tests/backtests/coinbase/test_vol_sized_walk_forward.py),
+# sans prendre la meilleure config a posteriori. Voir TrendVolatilityStrategy.
+class TrendVolatilityParams(BaseModel):
+    symbol: str = Field(default="BTC/EUR", description="Trading pair symbol")
+    designation: str = Field(default="Donchian 55/20 · vol 40 %", description="Free label")
+    timeframe: str = Field(default="1d", description="Candlestick timeframe (validated on 1d)")
+    signal: Literal["sma", "mom", "donchian"] = Field(default="donchian", description="Trend signal")
+    entry_window: int = Field(default=55, ge=1, description="sma / mom window; donchian: buy above the highest close of this many candles")
+    exit_window: int = Field(default=20, ge=0, description="donchian only: sell below the lowest close of this many candles")
+    target_vol: float = Field(default=0.40, ge=0, le=5, description="Annualized volatility target (0.4 = 40 %), 0 = no size reduction")
+    vol_window: int = Field(default=30, ge=2, description="Candles used to measure the volatility")
+    check_interval: int = Field(default=900, description="Interval in seconds between strategy ticks")
+    risk_per_trade: float = Field(default=0.01, gt=0, le=1, description="Max share of the free balance invested on a buy (0–1), before the volatility reduction")
+
+
 def get_bot_manager(request: Request):
     return request.app.state.bot_manager
 
@@ -51,13 +69,26 @@ async def create_bots( strategy_params: StrategyParams,
     """
 
     bot_logger.info(f"Entering POST /bots with params")
-
-
-    bot_manager: BotManager = request.app.state.bot_manager # singleton BotManager
-
-    # Create strategy instance
     # Todo: make the strategy customisable from input param
     strategy = MovingAverageCrossoverStrategy(**strategy_params.model_dump())
+    return await _create_and_start_bot(strategy, strategy_params.check_interval, request, bot_repository)
+
+
+@router.post("/bots/trend-volatility")
+async def create_trend_volatility_bot(strategy_params: TrendVolatilityParams,
+                                      request: Request,
+                                      bot_repository: BotRepository = Depends(bot_repository_singleton)):
+    """
+    Create and run a bot with TrendVolatilityStrategy (trend following, position size reduced when volatility is high)
+    """
+    bot_logger.info(f"Entering POST /bots/trend-volatility with params")
+    strategy = TrendVolatilityStrategy(**strategy_params.model_dump(exclude={"check_interval"}))
+    return await _create_and_start_bot(strategy, strategy_params.check_interval, request, bot_repository)
+
+
+async def _create_and_start_bot(strategy, check_interval: int, request: Request, bot_repository: BotRepository):
+    """Write the bot in the DB, register it to the pool of bots and run it"""
+    bot_manager: BotManager = request.app.state.bot_manager # singleton BotManager
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
 
@@ -66,7 +97,7 @@ async def create_bots( strategy_params: StrategyParams,
     bot_id = f"BOT_{timestamp}"
 
     # Create a bot
-    bot = BaseBot(bot_id=bot_id, strategy=strategy, check_interval=strategy_params.check_interval)
+    bot = BaseBot(bot_id=bot_id, strategy=strategy, check_interval=check_interval)
 
     # Save to DB (sync operation)
     db_bot = bot_repository.create_bot(bot)

@@ -15,17 +15,16 @@ Chaque jour, à la clôture, pour chaque actif :
 L'exposition décidée à la clôture du jour t s'applique au rendement du jour t+1 (le bot passe l'ordre à la clôture).
 Frais : fee_rate × variation d'exposition, à chaque réajustement.
 
-Contrairement à MovingAverageCrossoverStrategy (tout ou rien), ce modèle détient des fractions de position :
-il n'est pas encore branché sur les bots, seulement évalué ici.
+Contrairement à MovingAverageCrossoverStrategy (une position à la fois, taille fixée à l'achat, revente complète),
+ce modèle ajuste la position en continu : il n'est pas branché sur les bots, seulement évalué ici.
+run_entry_sized() en est la version exécutable par le bot : taille calculée une seule fois, à l'achat.
 """
 from dataclasses import dataclass
 
-import numpy as np
 import pandas as pd
 
+from app.bots.strategies import indicators
 from tests.backtests.validation import BacktestRun, candle_dates
-
-DAYS_PER_YEAR = 365
 
 
 @dataclass(frozen=True)
@@ -49,33 +48,15 @@ class VolTrendConfig:
 
 
 def trend_signal(close: pd.Series, config: VolTrendConfig) -> pd.Series:
-    if config.signal == "sma":
-        signal = close > close.rolling(config.n).mean()
-    elif config.signal == "mom":
-        signal = close > close.shift(config.n)
-    elif config.signal == "donchian":
-        upper = close.shift(1).rolling(config.n).max()
-        lower = close.shift(1).rolling(config.m).min()
-        state, values = False, []
-        for price, high, low in zip(close, upper, lower):
-            if not state and not np.isnan(high) and price > high:
-                state = True
-            elif state and not np.isnan(low) and price < low:
-                state = False
-            values.append(state)
-        signal = pd.Series(values, index=close.index)
-    else:
-        raise ValueError(f"Unknown signal: {config.signal}")
-    return signal.astype(float)
+    return indicators.trend_signal(close, config.signal, config.n, config.m)
+
+
+def volatility_scale(close: pd.Series, config: VolTrendConfig) -> pd.Series:
+    return indicators.volatility_scale(close, config.target_vol, config.vol_window)
 
 
 def target_exposure(close: pd.Series, config: VolTrendConfig) -> pd.Series:
-    signal = trend_signal(close, config)
-    if not config.target_vol:
-        return signal
-    volatility = np.log(close).diff().rolling(config.vol_window).std() * np.sqrt(DAYS_PER_YEAR)
-    scale = (config.target_vol / volatility).clip(upper=1.0).fillna(0.0)
-    return signal * scale
+    return trend_signal(close, config) * volatility_scale(close, config)
 
 
 def apply_threshold(target: pd.Series, threshold: float) -> pd.Series:
@@ -96,3 +77,29 @@ def run_vol_trend(candles: pd.DataFrame, config: VolTrendConfig, fee_rate: float
     curve = (1 + daily_return - fees).cumprod()
     entries = exposure.index[(exposure > 0) & (exposure.shift(1).fillna(0.0) == 0)]
     return BacktestRun(curve=curve, entry_dates=pd.DatetimeIndex(entries))
+
+
+def run_entry_sized(candles: pd.DataFrame, config: VolTrendConfig, fee_rate: float) -> BacktestRun:
+    """
+    Version exécutable par le bot actuel (une position à la fois, taille fixée à l'achat, revente complète) :
+    achat à la clôture quand le signal de tendance passe à 1, pour capital × échelle de volatilité du jour
+    (100 % sans vol_cible) ; revente de toute la quantité quand le signal repasse à 0. Entre les deux, la
+    quantité ne change pas (l'exposition dérive avec le prix), le reste du capital attend en cash.
+    Frais à l'achat et à la vente.
+    """
+    close = pd.Series(candles["close"].to_numpy(float), index=candle_dates(candles))
+    signal = trend_signal(close, config).to_numpy(float)
+    scale = volatility_scale(close, config).to_numpy(float)
+    prices = close.to_numpy(float)
+    cash, units, curve, entries = 1.0, 0.0, [], []
+    for i, price in enumerate(prices):
+        if units == 0.0 and signal[i] == 1.0 and scale[i] > 0.0:
+            spend = cash * scale[i]
+            units = spend * (1 - fee_rate) / price
+            cash -= spend
+            entries.append(close.index[i])
+        elif units > 0.0 and signal[i] == 0.0:
+            cash += units * price * (1 - fee_rate)
+            units = 0.0
+        curve.append(cash + units * price)
+    return BacktestRun(curve=pd.Series(curve, index=close.index), entry_dates=pd.DatetimeIndex(entries))

@@ -9,6 +9,8 @@ backtests/
 ├── engine.py      # shared: run_backtest(), run_backtest_trades(), compute_pnl(orders, fee_rate), assert_alternating_sides()
 ├── validation.py  # shared: equity curves, max drawdown, walk-forward (out-of-sample) validation
 ├── test_validation.py  # fast unit tests of validation.py
+├── vol_trend.py   # research model: daily trend signal × volatility-targeted exposure (test_vol_trend.py)
+├── rotation.py    # research model: hold the top-k cryptos by recent rise, rebalanced weekly / monthly (test_rotation.py)
 ├── conftest.py    # saves each test's printed output into reports/
 ├── reports/       # <exchange>/<test name>_<date>_<time>.txt (gitignored)
 ├── coinbase/      # exchange used by the bots

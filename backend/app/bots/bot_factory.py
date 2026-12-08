@@ -1,10 +1,12 @@
 from app.bots.base import BaseBot
 from app.bots.strategies.moving_average_crossover import MovingAverageCrossoverStrategy
+from app.bots.strategies.trend_volatility import TrendVolatilityStrategy
 #from app.bots.strategies.rsi_strategy import RSIStrategy
 from app.models.bot import Bot
 
 STRATEGY_REGISTRY = {
   "MovingAverageCrossoverStrategy": MovingAverageCrossoverStrategy,
+  "TrendVolatilityStrategy": TrendVolatilityStrategy,
  # "RSIStrategy": RSIStrategy,
 }
 

@@ -168,12 +168,15 @@ def walk_forward(
     folds: list[Fold],
     reference: str,
     score: Callable[[pd.Series], float] = calmar_score,
+    candidates: list[str] | None = None,
 ) -> list[FoldResult]:
     """
     runs[config][asset] : résultat de chaque config sur chaque actif, sur toute la période.
     holds[asset]        : courbe du buy & hold.
     ready[asset]        : première date où toutes les moyennes mobiles sont calculables (fin du préchauffage).
     reference           : config fixe comparée à la sélection (ex. la config par défaut de POST /bots).
+    candidates          : configs parmi lesquelles choisir (défaut : toutes) ; les autres (ex. un buy & hold
+                          de comparaison) sont seulement mesurées.
     Un actif n'entre dans une fenêtre que s'il a au moins MIN_TRAIN d'entraînement après son préchauffage ;
     l'entraînement commence quand le préchauffage de tous les actifs de la fenêtre est fini.
     """
@@ -190,10 +193,12 @@ def walk_forward(
         def curve_of(config: str, start, end) -> pd.Series:
             return portfolio_window({a: runs[config][a].curve for a in assets}, assets, start, end)
 
-        train_scores = {config: score(curve_of(config, train_start, fold.test_start)) for config in runs}
+        train_scores = {config: score(curve_of(config, train_start, fold.test_start)) for config in candidates or runs}
         chosen = max(train_scores, key=train_scores.get)
         test_curve = curve_of(chosen, fold.test_start, fold.test_end)
-        test_returns = {config: total_return_pct(curve_of(config, fold.test_start, fold.test_end)) for config in runs}
+        test_returns = {
+            config: total_return_pct(curve_of(config, fold.test_start, fold.test_end)) for config in candidates or runs
+        }
 
         results.append(FoldResult(
             fold=fold,
